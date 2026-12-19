@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+mod desktop;
 use clap::Parser;
 use feedpak::Package;
 use std::path::PathBuf;
@@ -7,11 +8,25 @@ use std::path::PathBuf;
 #[command(version, about = "Offline guitar and bass practice")]
 struct Args {
     song: Option<PathBuf>,
+    #[arg(long, group = "part")]
+    bass: bool,
+    #[arg(long, group = "part")]
+    lead: bool,
+    #[arg(long, group = "part")]
+    rhythm: bool,
+    #[arg(long)]
+    fullscreen: bool,
+    /// Advance the chart by this many milliseconds (negative delays it)
+    #[arg(long, default_value_t = 0, allow_hyphen_values = true)]
+    offset_ms: i32,
     #[arg(long, requires = "song")]
     inspect: bool,
 }
 fn main() -> Result<()> {
     let args = Args::parse();
+    if !args.inspect {
+        return desktop::run(args);
+    }
     let package = Package::open(args.song.as_deref().context("supply a package path")?)?;
     let song = &package.song;
     let m = &song.metadata;

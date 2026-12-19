@@ -12,3 +12,6 @@ song = { path = "../song" }
 anyhow = "1"
 feedpak = { path = "../feedpak" }
 clap = { version = "4", features = ["derive"] }
+audio = { path = "../audio" }
+renderer = { path = "../renderer" }
+eframe = { version = "0.38", default-features = false, features = ["wgpu","default_fonts","wayland","x11"] }
