@@ -137,6 +137,26 @@ impl Package {
             source,
         })
     }
+    /// Override the default mix without ever layering the full recording.
+    pub fn select_stems(&mut self, ids: &[String]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        ensure!(
+            ids.len() == 1 || !ids.iter().any(|id| id == "full"),
+            "select full alone or a set of instrument stems"
+        );
+        for id in ids {
+            ensure!(
+                self.song.stems.iter().any(|s| &s.id == id),
+                "unknown stem {id}, see --inspect"
+            )
+        }
+        for stem in &mut self.song.stems {
+            stem.enabled = ids.contains(&stem.id);
+        }
+        Ok(())
+    }
     pub fn audio(&mut self, index: usize) -> Result<Vec<u8>> {
         let s = self.song.stems.get(index).context("unknown stem")?;
         ensure!(

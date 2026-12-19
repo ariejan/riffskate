@@ -142,3 +142,20 @@ fn mono_pcm_mix() {
         [0.5, 0.5, -0.5, -0.5]
     );
 }
+
+#[cfg(test)]
+#[test]
+fn resampling_keeps_impulse_aligned() {
+    let mut samples = vec![0.; 64_000];
+    samples[32_000] = 1.;
+    let output = convert(samples, 32_000, 48_000).unwrap();
+    let peak = output
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .enumerate()
+        .max_by(|(_, a), (_, b)| a[0].total_cmp(&b[0]))
+        .unwrap()
+        .0;
+    assert!(peak.abs_diff(24_000) <= 1, "impulse at frame {peak}");
+}

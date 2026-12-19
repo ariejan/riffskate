@@ -55,7 +55,7 @@ pub fn run(args: Args) -> Result<()> {
                 offset: args.offset_ms as f64 / 1000.,
             };
             if let Some(path) = args.song {
-                app.load(path, part, &cc.egui_ctx)
+                app.load(path, part, args.stem, &cc.egui_ctx)
             }
             Ok(Box::new(app))
         }),
@@ -68,7 +68,7 @@ struct Session {
     selected: usize,
 }
 impl Session {
-    fn open(path: PathBuf, part: Option<&str>) -> Result<Self> {
+    fn open(path: PathBuf, part: Option<&str>, stems: &[String]) -> Result<Self> {
         let mut pkg = Package::open(&path)?;
         ensure!(
             !pkg.song.arrangements.is_empty(),
@@ -91,6 +91,7 @@ impl Session {
                 })
                 .with_context(|| format!("No {part} arrangement in this package"))?,
         };
+        pkg.select_stems(stems)?;
         let selected_stems: Vec<_> = pkg
             .song
             .stems
@@ -119,7 +120,13 @@ struct Desktop {
     offset: f64,
 }
 impl Desktop {
-    fn load(&mut self, path: PathBuf, part: Option<&'static str>, ctx: &egui::Context) {
+    fn load(
+        &mut self,
+        path: PathBuf,
+        part: Option<&'static str>,
+        stems: Vec<String>,
+        ctx: &egui::Context,
+    ) {
         self.error.clear();
         self.session = None;
         self.browse = false;
@@ -127,7 +134,7 @@ impl Desktop {
         self.loading = Some(rx);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = Session::open(path, part);
+            let result = Session::open(path, part, &stems);
             if tx.send(result).is_ok() {
                 ctx.request_repaint()
             }
@@ -171,16 +178,9 @@ impl Desktop {
         if key(Key::Home) {
             p.seek(Position(0.))
         }
-        let jump = if ctx.input(|i| i.modifiers.shift) {
-            30.
-        } else {
-            5.
-        };
-        if key(Key::ArrowLeft) {
-            p.seek(Position(p.position().0 - jump))
-        }
-        if key(Key::ArrowRight) {
-            p.seek(Position(p.position().0 + jump))
+        let delta = ctx.input(|i| seek_delta(&i.events));
+        if delta != 0. {
+            p.seek(Position(p.position().0 + delta))
         }
         if key(Key::ArrowUp) {
             p.set_volume(p.volume() + 5)
@@ -278,7 +278,7 @@ impl Desktop {
                         if dir {
                             self.folder = p
                         } else {
-                            self.load(p, None, ui.ctx())
+                            self.load(p, None, vec![], ui.ctx())
                         }
                         break;
                     }
@@ -298,7 +298,7 @@ impl eframe::App for Desktop {
         if self.loading.is_none()
             && let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()))
         {
-            self.load(p, None, &ctx)
+            self.load(p, None, vec![], &ctx)
         }
         ui.painter().rect_filled(ui.max_rect(), 0, BG);
         if let Some(s) = &mut self.session {
@@ -461,4 +461,77 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) {
         FontId::proportional(15.),
         SOFT,
     );
+}
+
+fn seek_delta(events: &[egui::Event]) -> f64 {
+    events
+        .iter()
+        .map(|event| {
+            let egui::Event::Key {
+                key,
+                modifiers,
+                pressed: true,
+                ..
+            } = event
+            else {
+                return 0.;
+            };
+            let amount = if modifiers.shift { 30. } else { 5. };
+            match key {
+                Key::ArrowLeft => -amount,
+                Key::ArrowRight => amount,
+                _ => 0.,
+            }
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shift_is_evaluated_at_key_down() {
+        let right = |shift| egui::Event::Key {
+            key: Key::ArrowRight,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers {
+                shift,
+                ..Default::default()
+            },
+        };
+        assert_eq!(seek_delta(&[right(false), right(true)]), 35.);
+    }
+    #[test]
+    #[ignore = "requires an audio output device"]
+    fn bass_playback() -> Result<()> {
+        let mut session = Session::open(
+            "../../docs/reference/examples/extended.feedpak".into(),
+            Some("bass"),
+            &[],
+        )?;
+        assert_eq!(
+            session.song.arrangements[session.selected].instrument,
+            Instrument::Bass
+        );
+        let p = &mut session.player;
+        p.toggle();
+        let start = std::time::Instant::now();
+        while p.position().0 < 0.05 && start.elapsed().as_secs() < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(5))
+        }
+        assert!(p.position().0 >= 0.05 && !p.failed());
+        if p.playing() {
+            p.toggle()
+        }
+        let frozen = p.position();
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert_eq!(p.position(), frozen);
+        p.seek(Position(1.));
+        assert_eq!(p.position(), Position(1.));
+        p.seek(Position(0.));
+        assert_eq!(p.position(), Position(0.));
+        Ok(())
+    }
 }

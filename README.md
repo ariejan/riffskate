@@ -1,1 +1,90 @@
-# RiffSkate
+# Riffskate
+
+An offline guitar and bass practice player for local Feedpak and Sloppak songs.
+Open a package, choose a part in the top right and press Space. Read the fret
+as it reaches the white line. The coloured line after a fret shows its sustain.
+
+## Build and play
+
+Use current stable Rust (edition 2024, tested with 1.100.1). On Debian or Ubuntu
+install build-essential, pkg-config and libasound2-dev. Use Xcode Command Line
+Tools on macOS and the MSVC C++ build tools and Windows SDK on Windows.
+
+```sh
+cargo build --release --locked
+cargo run --release -- --bass /path/to/song.feedpak
+target/release/riffskate --inspect docs/reference/examples/extended.feedpak
+target/release/riffskate --lead docs/reference/examples/extended.feedpak
+```
+
+The example packages are upstream test fixtures with silent Ogg audio. Supply your
+own appropriately licensed songs for practice. The first build fetches Rust crates.
+Playback requires no network or separate language runtime.
+
+```text
+riffskate
+riffskate song.feedpak
+riffskate --rhythm song.sloppak
+riffskate --fullscreen --bass song.feedpak
+riffskate --offset-ms -35 path/to/unpacked-song/
+riffskate --stem drums --stem guitar song.feedpak
+riffskate --list-outputs
+```
+
+With no path, browse from the current directory or drop a file or song folder.
+Inspection prints manifest duration and counts chord members as notes. It opens
+neither window nor audio device. Playback uses the default system output and
+the decoded duration. Use --inspect to find stem IDs. Pass --stem full by
+itself to hear a retained mixdown. Positive --offset-ms moves the chart ahead
+of the audio. The offset is session-only.
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left / Right | Seek five seconds |
+| Shift + Left / Right | Seek thirty seconds |
+| Home | Return to zero, retaining play or pause |
+| Up / Down | Volume in five percentage point steps |
+| + / - | Change scroll speed only |
+| I | Reverse string order |
+| F | Toggle fullscreen |
+| Escape | Leave fullscreen, then close song |
+
+Click or drag the progress line to seek. Technique marks include H and P for
+hammer-on and pull-off, b for bend in semitones, / for slide destination, PM for
+palm mute, NH and PH for harmonics, ~ for vibrato, T for tap and S for slap.
+Use faster scrolling to separate closely spaced fret numbers.
+
+## Verification
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo build --release
+```
+
+Run `cargo test -p riffskate -- paints_frets` for a headless timeline test.
+Run `cargo test -p riffskate -- --ignored` separately to test the default
+output with the silent extended package. For physical timing checks, use a
+known pulse aligned to a chart event. Watch the playhead at the beginning
+and end, pause, seek in both directions and repeat after Home. Check each
+device separately, especially wireless outputs.
+
+## Distribution
+
+Build natively on each target with the locked dependencies. Copy
+`target/release/riffskate` (Windows adds .exe). Embedded fonts and application
+code travel in the executable. It uses platform graphics and audio drivers.
+Linux needs ALSA, an X11 or Wayland session and a compatible GPU backend.
+Build on the oldest supported Linux distribution to control the glibc baseline.
+macOS and Windows signing and installer packaging are outside this build.
+
+Riffskate is MIT licensed. For public binaries include applicable dependency
+notices and make the corresponding MPL-2.0 Symphonia sources available.
+Use `cargo vendor --locked` in a separate release staging area to gather the
+locked sources and their licenses. The reference material has separate
+[attribution](docs/reference/README.md).
+
+See [architecture and clock](docs/architecture.md), [format and limits](docs/file-format.md),
+[dependency decisions](docs/decisions/001-dependencies.md) and [roadmap](docs/roadmap.md).

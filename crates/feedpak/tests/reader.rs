@@ -79,3 +79,41 @@ fn invalid() {
         fs::remove_file(p).unwrap();
     }
 }
+
+#[test]
+fn rejects_bomb_and_escaping_pointers() {
+    let big = archive("compressed", &" ".repeat(300_000), "s.wav");
+    assert!(format!("{:#}", Package::open(&big).err().unwrap()).contains("limit"));
+    fs::remove_file(big).unwrap();
+    for path in [
+        "../c.jsonc",
+        "/c.jsonc",
+        "C:/c.jsonc",
+        "a//c.jsonc",
+        "a\\c.jsonc",
+    ] {
+        let bad = archive("pointer", &BASE.replace("c.jsonc", path), "s.wav");
+        assert!(format!("{:#}", Package::open(&bad).err().unwrap()).contains("unsafe"));
+        fs::remove_file(bad).unwrap();
+    }
+}
+#[test]
+fn codec_hint_overrides_extension() {
+    let p = archive(
+        "codec",
+        &BASE.replace("file: s.wav", "file: s.wav, codec: opus"),
+        "s.wav",
+    );
+    let mut pkg = Package::open(&p).unwrap();
+    assert!(pkg.audio(0).unwrap_err().to_string().contains("opus"));
+    drop(pkg);
+    fs::remove_file(p).unwrap();
+}
+#[test]
+fn mixdown_exclusion() {
+    let mut p = Package::open(Path::new("../../docs/reference/examples/extended.feedpak")).unwrap();
+    assert!(p.select_stems(&["full".into(), "drums".into()]).is_err());
+    p.select_stems(&["full".into()]).unwrap();
+    assert!(p.song.stems[0].enabled);
+    assert_eq!(p.song.stems.iter().filter(|s| s.enabled).count(), 1);
+}

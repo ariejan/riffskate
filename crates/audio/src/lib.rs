@@ -112,6 +112,12 @@ pub struct Player {
     rate: u32,
     len: u64,
 }
+pub fn output_devices() -> Result<Vec<String>> {
+    cpal::default_host()
+        .output_devices()?
+        .map(|d| Ok(d.description()?.name().to_owned()))
+        .collect()
+}
 impl Player {
     pub fn open(stems: impl Iterator<Item = Result<Vec<u8>>>) -> Result<Self> {
         let host = cpal::default_host();

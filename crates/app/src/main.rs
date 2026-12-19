@@ -8,6 +8,12 @@ use std::path::PathBuf;
 #[command(version, about = "Offline guitar and bass practice")]
 struct Args {
     song: Option<PathBuf>,
+    /// Select a stem by id instead of package defaults. Repeat to mix parts.
+    #[arg(long, requires = "song", conflicts_with = "inspect")]
+    stem: Vec<String>,
+    /// Print available audio outputs and exit
+    #[arg(long, conflicts_with = "song")]
+    list_outputs: bool,
     #[arg(long, group = "part")]
     bass: bool,
     #[arg(long, group = "part")]
@@ -24,6 +30,16 @@ struct Args {
 }
 fn main() -> Result<()> {
     let args = Args::parse();
+    if args.list_outputs {
+        let names = audio::output_devices()?;
+        if names.is_empty() {
+            println!("No output devices reported")
+        }
+        for name in names {
+            println!("{name}")
+        }
+        return Ok(());
+    }
     if !args.inspect {
         return desktop::run(args);
     }
@@ -63,4 +79,40 @@ fn main() -> Result<()> {
         )
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn paints_frets_without_a_device() {
+    use eframe::egui;
+    let ctx = egui::Context::default();
+    let song = Package::open(std::path::Path::new(
+        "../../docs/reference/examples/extended.feedpak",
+    ))
+    .unwrap()
+    .song;
+    let render = |t| {
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let view = renderer::View {
+                now: song::Position(t),
+                speed: 200.,
+                inverted: false,
+            };
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000., 600.));
+            view.paint(ui.painter(), rect, &song, &song.arrangements[0]);
+        });
+        out.textures_delta.clear();
+        out.shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "0" => Some(t.pos.x),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let first = render(0.);
+    assert!(!first.is_empty());
+    let second = render(0.5);
+    assert!((first[0] - second[0] - 100.).abs() < 1.);
+    assert_eq!(render(0.), first);
 }
