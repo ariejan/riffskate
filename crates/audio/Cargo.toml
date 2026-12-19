@@ -1,0 +1,16 @@
+[package]
+name = "audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+song = { path = "../song" }
+anyhow = "1"
+cpal = "0.18"
+symphonia = { version = "0.6", default-features = false, features = ["ogg","vorbis","pcm","wav"] }
+rubato = "5"
+audioadapter-buffers = "5"
