@@ -1,0 +1,14 @@
+[package]
+name = "riffskate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+song = { path = "../song" }
+anyhow = "1"
+feedpak = { path = "../feedpak" }
+clap = { version = "4", features = ["derive"] }

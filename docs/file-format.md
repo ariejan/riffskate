@@ -1,0 +1,27 @@
+# Package reader
+
+Target [Feedpak 1.19.0](reference/spec/feedpak-v1.md) and the
+[legacy Sloppak developer guide](https://github.com/JayMan8-1/slopsmith/blob/main/docs/sloppak-spec.md).
+The reader was written independently from these documents. It accepts major 1,
+including absent version as 1.0.0. Both extensions and directories use manifest.yaml.
+JSONC allows comments only. The first fretted chart supplies beats and sections
+unless the manifest names a v1 song timeline. Notes use zero-based low-to-high
+strings and seconds. Chord children inherit the chord time.
+
+Manifest tuning, cents and capo win over chart fields. Instrument type wins over
+bass name/id and short tuning heuristics. For legacy or unversioned bass, six slots
+with two zero pads and no notes above string 3 imply four strings. Extended pitch
+labels assume low B on five-string bass and seven-string guitar, high C added for
+six-string bass, low F# added for eight-string guitar. Raw offsets remain inspectable.
+
+Stem codec overrides suffix. Default flags accept YAML booleans and on/off,
+yes/no, true/false strings. Absent flags are off. Enabled parts suppress full.
+The app reads without extraction or rewriting. Other data (including difficulty
+levels, template details, bend curves, lyrics and rigs) stays in the source package.
+This is a playback subset, not a schema validator.
+
+Limits include classic ZIP up to 512 MiB, 4096 entries, 1 MiB index, 256 KiB manifest,
+12 MiB per chart, 32 MiB total chart input, 64 stems, 192 MiB per audio file.
+Only stored and deflated entries are supported. Paths must be relative POSIX names.
+Directory reads require regular files resolving under the root. Keep directories
+stable while reading them (concurrent replacement can race canonicalization).
