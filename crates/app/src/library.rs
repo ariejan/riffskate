@@ -18,6 +18,7 @@ enum Page {
     #[default]
     Songs,
     Settings,
+    Tuner(crate::tuner::Tuner),
     Arrangement {
         song: usize,
         part: usize,
@@ -61,6 +62,17 @@ impl Library {
     fn stop_preview(&mut self) {
         self.preview.stop();
         self.preview_error = None;
+    }
+
+    pub fn input_settings(&self) -> crate::tuner::InputSettings {
+        self.prefs.input.clone()
+    }
+
+    fn open_tuner(&mut self) {
+        self.stop_preview();
+        let mut tuner = crate::tuner::Tuner::default();
+        tuner.refresh();
+        self.page = Page::Tuner(tuner);
     }
 
     pub fn preferred_role(&self) -> Option<Role> {
@@ -135,7 +147,12 @@ impl Library {
             self.back();
         }
         ui.add_space(16.);
-        ui.heading("Settings");
+        ui.horizontal(|ui| {
+            ui.heading("Settings");
+            if ui.button("Tuner and audio input").clicked() {
+                self.open_tuner();
+            }
+        });
         ui.add_space(12.);
         ui.strong("Preferred arrangement");
         let before = self.prefs.role;
@@ -195,8 +212,20 @@ impl Library {
             ui.colored_label(egui::Color32::LIGHT_RED, message);
         }
         match self.page {
+            Page::Tuner(ref mut tuner) => {
+                if back_button(ui).clicked() {
+                    self.back();
+                    return None;
+                }
+                let previous = self.prefs.input.clone();
+                egui::ScrollArea::vertical().show(ui, |ui| tuner.show(ui, &mut self.prefs.input));
+                if previous != self.prefs.input {
+                    self.save();
+                }
+                return None;
+            }
             Page::Settings => {
-                self.settings(ui);
+                egui::ScrollArea::vertical().show(ui, |ui| self.settings(ui));
                 return None;
             }
             Page::Arrangement { song, ref mut part } => {
@@ -205,10 +234,15 @@ impl Library {
                     return None;
                 }
                 let entry = &self.entries[song];
-                if picker(ui, entry, part) {
+                let before = self.prefs.input.enabled;
+                let start = picker(ui, entry, part, &mut self.prefs.input.enabled);
+                if start {
                     let result = (entry.path.clone(), Some(entry.parts[*part].id.clone()));
                     self.back();
                     return Some(result);
+                }
+                if before != self.prefs.input.enabled {
+                    self.save();
                 }
                 return None;
             }
@@ -227,6 +261,9 @@ impl Library {
                 if ui.button("Settings").clicked() {
                     self.stop_preview();
                     self.page = Page::Settings;
+                }
+                if ui.button("Tuner").clicked() {
+                    self.open_tuner();
                 }
                 if ui
                     .add_enabled(self.pending.is_none(), egui::Button::new("Refresh"))
@@ -323,7 +360,7 @@ fn primary(ui: &mut Ui, label: &str) -> bool {
         .clicked()
 }
 
-fn picker(ui: &mut Ui, entry: &Entry, part: &mut usize) -> bool {
+fn picker(ui: &mut Ui, entry: &Entry, part: &mut usize, scoring: &mut bool) -> bool {
     ui.add_space(14.);
     ui.add(egui::Label::new(RichText::new(&entry.title).size(27.).strong()).truncate());
     ui.add(egui::Label::new(RichText::new(&entry.artist).size(18.).color(SOFT)).truncate());
@@ -341,7 +378,13 @@ fn picker(ui: &mut Ui, entry: &Entry, part: &mut usize) -> bool {
             }
         });
     ui.add_space(6.);
-    primary(ui, "Start practice")
+    ui.horizontal(|ui| {
+        let start = primary(ui, "Start practice");
+        ui.checkbox(scoring, "Score during practice")
+            .on_hover_text("Use audio input for note and chord scoring. Choose a device in Tuner.");
+        start
+    })
+    .inner
 }
 
 #[cfg(test)]

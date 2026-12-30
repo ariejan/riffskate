@@ -2,6 +2,7 @@ use crate::{
     Args,
     library::Library,
     preferences::{Role, select_part},
+    tuner::{InputSettings, Tracking},
 };
 use anyhow::{Context, Result, bail, ensure};
 use audio::Player;
@@ -82,9 +83,29 @@ struct Session {
     song: Song,
     player: Player,
     selected: usize,
+    tracking: Option<Tracking>,
 }
 impl Session {
-    fn open(path: PathBuf, part: Choice, stems: &[String]) -> Result<Self> {
+    fn seek(&mut self, to: Position) {
+        self.player.seek(to);
+        if let Some(tracking) = &mut self.tracking {
+            tracking.reset(self.player.position());
+        }
+    }
+
+    fn toggle(&mut self) {
+        if self.player.position().0 >= self.player.duration() {
+            self.seek(Position(0.));
+        }
+        self.player.toggle();
+    }
+
+    fn open(
+        path: PathBuf,
+        part: Choice,
+        stems: &[String],
+        settings: &InputSettings,
+    ) -> Result<Self> {
         let mut pkg = Package::open(&path)?;
         ensure!(
             !pkg.song.arrangements.is_empty(),
@@ -133,7 +154,9 @@ impl Session {
             .map(|(i, _)| i)
             .collect();
         let player = Player::open(selected_stems.into_iter().map(|i| pkg.audio(i)))?;
+        let tracking = Tracking::open(settings, &pkg.song.arrangements[selected]);
         Ok(Self {
+            tracking,
             path,
             song: pkg.song,
             player,
@@ -167,8 +190,9 @@ impl Desktop {
         let (tx, rx) = mpsc::channel();
         self.loading = Some(rx);
         let ctx = ctx.clone();
+        let settings = self.library.input_settings();
         std::thread::spawn(move || {
-            let result = Session::open(path, part, &stems);
+            let result = Session::open(path, part, &stems, &settings);
             if tx.send(result).is_ok() {
                 ctx.request_repaint()
             }
@@ -207,17 +231,17 @@ impl Desktop {
             self.error.clear();
         }
         let Some(s) = &mut self.session else { return };
-        let p = &mut s.player;
         if key(Key::Space) {
-            p.toggle()
+            s.toggle()
         }
         if key(Key::Home) {
-            p.seek(Position(0.))
+            s.seek(Position(0.))
         }
         let delta = ctx.input(|i| seek_delta(&i.events));
         if delta != 0. {
-            p.seek(Position(p.position().0 + delta))
+            s.seek(Position(s.player.position().0 + delta))
         }
+        let p = &mut s.player;
         if key(Key::ArrowUp) {
             p.set_volume(p.volume() + 5)
         }
@@ -276,8 +300,16 @@ impl eframe::App for Desktop {
         }
         ui.painter().rect_filled(ui.max_rect(), 0, BG);
         if let Some(s) = &mut self.session {
+            let position = s.player.position();
+            if let Some(tracking) = &mut s.tracking {
+                tracking.update(
+                    position,
+                    s.player.playing(),
+                    position.0 >= s.player.duration(),
+                );
+            }
             let view = View {
-                now: Position(s.player.position().0 + self.offset),
+                now: Position(position.0 + self.offset),
                 speed: self.speed,
                 inverted: self.inverted,
             };
@@ -287,6 +319,9 @@ impl eframe::App for Desktop {
                 return;
             }
             if previous != s.selected {
+                if let Some(tracking) = &mut s.tracking {
+                    tracking.change(&s.song.arrangements[s.selected], s.player.position());
+                }
                 self.library
                     .remember(&s.path, &s.song.arrangements[s.selected].id);
             }
@@ -362,9 +397,26 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
     );
     p.hline(left..=right, 96., Stroke::new(1., LINE));
     let bar = r.bottom() - 88.;
+    let top = if let Some(tracking) = &s.tracking {
+        let ended = s.player.position().0 >= s.player.duration();
+        let label = tracking.label(ended, s.player.playing());
+        let area = Rect::from_min_max(pos2(left, 97.), pos2(right, 135.));
+        p.with_clip_rect(area).text(
+            area.center(),
+            Align2::CENTER_CENTER,
+            &label,
+            FontId::proportional(18.),
+            ACTIVE,
+        );
+        ui.interact(area, ui.scope_id().with("performance"), Sense::hover())
+            .on_hover_text(label);
+        139.
+    } else {
+        108.
+    };
     v.paint(
         &p,
-        Rect::from_min_max(pos2(r.left(), 108.), pos2(r.right(), bar - 10.)),
+        Rect::from_min_max(pos2(r.left(), top), pos2(r.right(), bar - 10.)),
         &s.song,
         a,
     );
@@ -380,12 +432,11 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
         Sense::click_and_drag(),
     );
     if let Some(at) = seek.interact_pointer_pos() {
-        player.seek(Position(
-            ((at.x - left) / (right - left)) as f64 * player.duration(),
-        ))
+        let to = ((at.x - left) / (right - left)) as f64 * player.duration();
+        s.seek(Position(to))
     }
     let y = bar + 43.;
-    let playing = player.playing();
+    let playing = s.player.playing();
     let button = Rect::from_center_size(pos2(left + 51., y), vec2(102., 38.));
     if ui
         .put(
@@ -399,8 +450,9 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
         )
         .clicked()
     {
-        player.toggle()
+        s.toggle()
     }
+    let player = &s.player;
     let icon = pos2(left + 23., y);
     if playing {
         for x in [-3., 3.] {
@@ -496,6 +548,7 @@ mod tests {
             "../../docs/reference/examples/extended.feedpak".into(),
             Choice::Role("bass"),
             &[],
+            &InputSettings::default(),
         )?;
         assert_eq!(
             session.song.arrangements[session.selected].instrument,

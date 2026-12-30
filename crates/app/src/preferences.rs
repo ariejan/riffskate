@@ -56,6 +56,7 @@ pub fn select_part<'a>(
 pub struct Preferences {
     pub root: PathBuf,
     pub role: Option<Role>,
+    pub input: crate::tuner::InputSettings,
     favourites: BTreeSet<PathBuf>,
     arrangements: BTreeMap<PathBuf, String>,
 }
@@ -65,6 +66,7 @@ impl Default for Preferences {
         Self {
             root: Self::default_root(),
             role: None,
+            input: Default::default(),
             favourites: BTreeSet::new(),
             arrangements: BTreeMap::new(),
         }
@@ -209,12 +211,14 @@ mod tests {
             role: Some(Role::Bass),
             ..Preferences::default()
         };
+        preferences.input.enabled = true;
         preferences.toggle(&song);
         preferences.remember(&song, "lead-1");
         preferences.save_to(&path).unwrap();
         let mut loaded = load_from(&path).unwrap();
         assert_eq!(loaded.root, preferences.root);
         assert_eq!(loaded.role, Some(Role::Bass));
+        assert!(loaded.input.enabled);
         assert!(loaded.favourite(&song));
         assert_eq!(loaded.arrangement(&song), Some("lead-1"));
         loaded.toggle(&song);

@@ -63,6 +63,35 @@ The folder, stars and arrangement IDs are saved in `riffskate/preferences.json`
 under your system configuration directory. Choices are keyed by package path,
 so moving or renaming a package gives it a fresh entry. Song files stay untouched.
 
+## Tuner and practice scoring
+
+Open **Tuner** from the library or **Tuner and audio input** in Settings.
+Choose an input device and the channel your instrument is plugged into
+(channel 1 by default). Click **Start listening** and allow microphone access
+if prompted. Pluck one string at a time. The tuner shows the closest note,
+frequency and signed cents relative to A4 = 440 Hz. The centre band is ±5 cents.
+Use headphones or a direct input so the backing track doesn't trigger hits.
+
+Enable **Score during practice** in the tuner or arrangement picker. This is
+off by default. The input opens for the practice session and closes when you
+return to the library. You can still play if the device is unavailable.
+Riffskate processes audio locally. Only the device, channel, input delay and
+scoring preference are saved. Audio and scores are never written to disk.
+
+- Each pitched note or chart chord counts once. Play it within 150 ms of the
+  chart time. A miss breaks the streak. Accuracy is hits divided by judgments
+  so far, shown to one decimal place. The final score includes remaining misses.
+- Pause freezes scoring. Seeking or changing arrangements starts a fresh attempt
+  from that point. Press Home to start over for a whole-song score.
+- If input consistently arrives late, increase **Input delay** by the extra
+  latency in milliseconds. The separate `--offset-ms` option only moves the chart.
+
+Chord detection checks the distinct notes in the chart voicing. Octave
+doublings can share harmonics, so they do not require separate evidence.
+It does not name arbitrary chords, identify the string used for a pitch, or
+grade sustain length and technique. Fast runs, distortion, ringing strings,
+unisons and harmonics can make judgments less reliable.
+
 ## Opening individual songs
 
 Use **Open song** for an archive, or drop a file or unpacked song folder onto

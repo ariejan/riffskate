@@ -1,10 +1,12 @@
 //! Single UI writer and single device writer. The callback never waits for the UI.
 mod decode;
+mod input;
 use anyhow::{Context, Result, bail, ensure};
 use cpal::{
     FromSample, SampleFormat, SizedSample,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+pub use input::{Input, input_devices};
 use song::Position;
 use std::{
     sync::{

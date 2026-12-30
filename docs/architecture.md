@@ -32,3 +32,22 @@ Pause freezes at the audible estimate, and resume queues from that frame.
 Queued sound can persist briefly on pause or seek. Backend timestamp error,
 wireless latency and display scanout remain unmeasured. Positive visual offset
 advances notation only. No UI frame duration enters transport math.
+
+## Live instrument input
+
+The CPAL capture callback publishes one channel into a preallocated atomic ring.
+The UI copies the newest 100 ms of samples and rejects stale or overwritten
+windows. Detection runs outside the audio callbacks. The tuner estimates a
+single fundamental with a downsampled YIN difference function. Chord checks
+fit the chart pitches and their harmonics to the input. Frequencies come from
+the arrangement’s string pitches, fret, capo, tuning offsets and cent shift.
+
+Scoring uses absolute audible position minus half the analysis window and the
+configured input delay. A chronological cursor tracks hits and misses separately
+from rendering. A repeated pitch needs evidence of release or a new attack.
+Input is sampled on UI updates, so skipped frames can lose short attacks.
+
+The design was informed by the fee[dB]ack fork’s
+[YIN tuner](https://github.com/kipcd/feedBack/blob/main/plugins/tuner/workers/yin.js)
+and [note detection plugin](https://github.com/kipcd/feedBack-plugin-notedetect/blob/main/screen.js).
+The Rust implementation uses synthetic signals in hardware-free tests.

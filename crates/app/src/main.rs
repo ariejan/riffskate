@@ -1,9 +1,12 @@
 mod browser;
 mod catalog;
 mod covers;
+mod detection;
 mod library;
 mod preferences;
 mod preview;
+mod scoring;
+mod tuner;
 use anyhow::{Context, Result};
 mod desktop;
 use clap::Parser;
@@ -162,4 +165,37 @@ fn paints_chord_names_when_seeking_into_a_handshape() {
     assert!(render(&song, 5.).is_empty());
     song.arrangements[0].handshapes.clear();
     assert_eq!(render(&song, 2.5), [204.]);
+}
+
+#[test]
+fn synthetic_audio_scores_an_imported_note_and_chord() {
+    // Independently generated test signals exercise the full detector and chart mapping.
+    let package = Package::open(std::path::Path::new(
+        "../../docs/reference/examples/extended.feedpak",
+    ))
+    .unwrap();
+    let mut score = scoring::Score::new(&package.song.arrangements[0]);
+    let rate = 44_100;
+    let mut play = |at, frequencies: &[f32]| {
+        let signal: Vec<_> = (0..rate / 10)
+            .map(|i| {
+                let t = std::f32::consts::TAU * i as f32 / rate as f32;
+                frequencies
+                    .iter()
+                    .map(|hz| (hz * t).sin() * 0.16 + (2. * hz * t).sin() * 0.04)
+                    .sum()
+            })
+            .collect();
+        score.update(
+            song::Position(at),
+            &signal,
+            rate,
+            detection::pitch(&signal, rate),
+        );
+    };
+    play(0.52, &[82.407]);
+    play(2.55, &[123.47, 164.81, 196.0]);
+    score.finish();
+    assert_eq!((score.hits(), score.judged(), score.streak()), (2, 7, 1));
+    assert_eq!(format!("{:.1}", score.percent()), "28.6");
 }
