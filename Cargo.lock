@@ -1238,6 +1238,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2450,6 +2452,7 @@ dependencies = [
  "dirs",
  "eframe",
  "feedpak",
+ "image",
  "renderer",
  "rfd",
  "serde",

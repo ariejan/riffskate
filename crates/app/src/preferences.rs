@@ -6,11 +6,56 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Role {
+    Lead,
+    Rhythm,
+    Bass,
+    Guitar,
+}
+
+impl Role {
+    pub fn classify(instrument: song::Instrument, id: &str, name: &str) -> Self {
+        if instrument == song::Instrument::Bass {
+            return Self::Bass;
+        }
+        let label = format!("{id} {name}").to_ascii_lowercase();
+        if label.contains("lead") {
+            Self::Lead
+        } else if label.contains("rhythm") || label.contains("rythm") {
+            Self::Rhythm
+        } else {
+            Self::Guitar
+        }
+    }
+}
+
+/// Apply the same selection rules to catalog summaries and directly opened packages.
+pub fn select_part<'a>(
+    parts: impl Iterator<Item = (&'a str, &'a str, song::Instrument)>,
+    saved: Option<&str>,
+    preferred: Option<Role>,
+) -> usize {
+    let mut fallback = None;
+    for (index, (id, name, instrument)) in parts.enumerate() {
+        if Some(id) == saved {
+            return index;
+        }
+        if fallback.is_none()
+            && preferred.is_some_and(|role| Role::classify(instrument, id, name) == role)
+        {
+            fallback = Some(index);
+        }
+    }
+    fallback.unwrap_or_default()
+}
+
 /// Settings stored outside song packages and restored on the next launch.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub root: PathBuf,
+    pub role: Option<Role>,
     favourites: BTreeSet<PathBuf>,
     arrangements: BTreeMap<PathBuf, String>,
 }
@@ -19,6 +64,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             root: Self::default_root(),
+            role: None,
             favourites: BTreeSet::new(),
             arrangements: BTreeMap::new(),
         }
@@ -55,6 +101,17 @@ impl Preferences {
         if !self.favourites.remove(path) {
             self.favourites.insert(path.to_path_buf());
         }
+    }
+
+    pub fn preferred(&self, entry: &crate::catalog::Entry) -> usize {
+        select_part(
+            entry
+                .parts
+                .iter()
+                .map(|p| (p.id.as_str(), p.name.as_str(), p.instrument)),
+            self.arrangement(&entry.path),
+            self.role,
+        )
     }
 
     pub fn arrangement(&self, path: &Path) -> Option<&str> {
@@ -113,6 +170,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn role_selection_respects_saved_ids_and_missing_parts() {
+        use song::Instrument::{Bass, Guitar};
+        let parts = [
+            ("g1", "Lead", Guitar),
+            ("r", "Rhythm", Guitar),
+            ("b", "Low", Bass),
+        ];
+        assert_eq!(select_part(parts.into_iter(), None, Some(Role::Bass)), 2);
+        assert_eq!(
+            select_part(parts.into_iter(), Some("r"), Some(Role::Bass)),
+            1
+        );
+        assert_eq!(
+            select_part(parts.into_iter(), Some("gone"), Some(Role::Rhythm)),
+            1
+        );
+        assert_eq!(
+            select_part(parts.into_iter().take(2), None, Some(Role::Bass)),
+            0
+        );
+    }
+
+    #[test]
     fn missing_file_uses_defaults() {
         let directory = tempfile::tempdir().unwrap();
         let preferences = load_from(&directory.path().join("missing.json")).unwrap();
@@ -126,6 +206,7 @@ mod tests {
         let song = directory.path().join("example.riff");
         let mut preferences = Preferences {
             root: directory.path().join("songs"),
+            role: Some(Role::Bass),
             ..Preferences::default()
         };
         preferences.toggle(&song);
@@ -133,6 +214,7 @@ mod tests {
         preferences.save_to(&path).unwrap();
         let mut loaded = load_from(&path).unwrap();
         assert_eq!(loaded.root, preferences.root);
+        assert_eq!(loaded.role, Some(Role::Bass));
         assert!(loaded.favourite(&song));
         assert_eq!(loaded.arrangement(&song), Some("lead-1"));
         loaded.toggle(&song);

@@ -1,7 +1,8 @@
 use crate::{
     browser::{Action, Browser},
     catalog::{self, Entry},
-    preferences::Preferences,
+    preferences::{Preferences, Role},
+    preview::Preview,
 };
 use eframe::egui::{self, RichText, Ui};
 use renderer::{ACTIVE, BG, SOFT};
@@ -26,6 +27,8 @@ enum Page {
 pub struct Library {
     prefs: Preferences,
     browser: Browser,
+    preview: Preview,
+    preview_error: Option<String>,
     page: Page,
     entries: Vec<Entry>,
     issues: Vec<String>,
@@ -45,6 +48,8 @@ impl Library {
             prefs,
             warning,
             browser: Browser::default(),
+            preview: Preview::default(),
+            preview_error: None,
             page: Page::Songs,
             entries: vec![],
             issues: vec![],
@@ -53,7 +58,17 @@ impl Library {
         }
     }
 
+    fn stop_preview(&mut self) {
+        self.preview.stop();
+        self.preview_error = None;
+    }
+
+    pub fn preferred_role(&self) -> Option<Role> {
+        self.prefs.role
+    }
+
     pub fn back(&mut self) {
+        self.stop_preview();
         self.page = Page::Songs;
     }
 
@@ -77,6 +92,8 @@ impl Library {
 
     fn refresh(&mut self, ctx: &egui::Context) {
         self.browser.invalidate();
+        self.stop_preview();
+        self.browser.clear_covers();
         self.entries.clear();
         self.issues.clear();
         self.scanned = true;
@@ -120,6 +137,23 @@ impl Library {
         ui.add_space(16.);
         ui.heading("Settings");
         ui.add_space(12.);
+        ui.strong("Preferred arrangement");
+        let before = self.prefs.role;
+        ui.horizontal(|ui| {
+            for (value, label) in [
+                (None, "First available"),
+                (Some(Role::Lead), "Lead"),
+                (Some(Role::Rhythm), "Rhythm"),
+                (Some(Role::Bass), "Bass"),
+            ] {
+                ui.selectable_value(&mut self.prefs.role, value, label);
+            }
+        });
+        if before != self.prefs.role {
+            self.save();
+        }
+        ui.colored_label(SOFT, "Saved choices for individual songs take priority. If your preferred part is missing, the first available part is used.");
+        ui.add_space(12.);
         ui.strong("Songs folder");
         ui.label(self.prefs.root.display().to_string());
         ui.colored_label(
@@ -151,6 +185,12 @@ impl Library {
             self.refresh(ui.ctx());
         }
         self.poll();
+        if let Err(error) = self.preview.poll(ui.ctx()) {
+            self.preview_error = Some(format!("Could not preview song. {error:#}"));
+        }
+        if let Some(message) = &self.preview_error {
+            ui.colored_label(egui::Color32::LIGHT_RED, message);
+        }
         if let Some(message) = &self.warning {
             ui.colored_label(egui::Color32::LIGHT_RED, message);
         }
@@ -180,8 +220,12 @@ impl Library {
             if self.pending.is_some() {
                 ui.spinner();
             }
+            if self.preview.active().is_some() && ui.button("Stop preview").clicked() {
+                self.stop_preview();
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Settings").clicked() {
+                    self.stop_preview();
                     self.page = Page::Settings;
                 }
                 if ui
@@ -191,6 +235,7 @@ impl Library {
                     self.refresh(ui.ctx());
                 }
                 if ui.button("Open song…").clicked() {
+                    self.stop_preview();
                     open = rfd::FileDialog::new()
                         .add_filter("Songs", &["feedpak", "sloppak"])
                         .pick_file();
@@ -228,29 +273,28 @@ impl Library {
                     self.page = Page::Settings;
                 }
             });
-        } else if let Some(action) = self.browser.show(ui, &self.entries, &self.prefs) {
+        } else if let Some(action) =
+            self.browser
+                .show(ui, &self.entries, &self.prefs, self.preview.active())
+        {
             match action {
+                Action::Preview(i) => {
+                    self.preview_error = None;
+                    self.preview.toggle(&self.entries[i].path, ui.ctx());
+                }
                 Action::Favourite(i) => {
                     self.prefs.toggle(&self.entries[i].path);
                     self.save();
                 }
                 Action::Select(song) => {
-                    let entry = &self.entries[song];
-                    let part = preferred(entry, self.prefs.arrangement(&entry.path));
+                    self.stop_preview();
+                    let part = self.prefs.preferred(&self.entries[song]);
                     self.page = Page::Arrangement { song, part };
                 }
             }
         }
         open.map(|path| (path, None))
     }
-}
-
-fn preferred(entry: &Entry, id: Option<&str>) -> usize {
-    entry
-        .parts
-        .iter()
-        .position(|p| Some(p.id.as_str()) == id)
-        .unwrap_or_default()
 }
 
 fn primary(ui: &mut Ui, label: &str) -> bool {
@@ -289,11 +333,16 @@ mod tests {
         let path = Path::new("../../docs/reference/examples/extended.feedpak");
         let (mut entries, errors) = catalog::scan(path);
         assert!(errors.is_empty());
+        assert!(entries[0].cover.is_some());
         entries[0].parts.reverse();
-        assert_eq!(preferred(&entries[0], Some("lead")), 1);
-        assert_eq!(preferred(&entries[0], Some("removed")), 0);
         let mut prefs = Preferences::default();
+        prefs.role = Some(Role::Lead);
+        prefs.remember(path, "removed");
+        assert_eq!(prefs.preferred(&entries[0]), 1);
+        prefs.role = Some(Role::Bass);
+        assert_eq!(prefs.preferred(&entries[0]), 0);
         prefs.remember(path, "lead");
+        assert_eq!(prefs.preferred(&entries[0]), 1);
         let mut library = Library::with_preferences(prefs, None);
         library.scanned = true;
         library.entries = entries;

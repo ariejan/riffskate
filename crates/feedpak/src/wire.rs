@@ -13,6 +13,8 @@ pub struct Manifest {
     pub duration: f64,
     pub arrangements: Vec<Entry>,
     pub stems: Vec<Audio>,
+    pub cover: Option<String>,
+    pub preview: Option<String>,
     pub song_timeline: Option<String>,
 }
 #[derive(Deserialize)]

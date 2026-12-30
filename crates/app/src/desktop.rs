@@ -1,4 +1,8 @@
-use crate::{Args, library::Library};
+use crate::{
+    Args,
+    library::Library,
+    preferences::{Role, select_part},
+};
 use anyhow::{Context, Result, bail, ensure};
 use audio::Player;
 use eframe::egui::{
@@ -69,7 +73,7 @@ pub fn run(args: Args) -> Result<()> {
 enum Choice {
     Role(&'static str),
     Arrangement(String),
-    Remembered(String),
+    Preferred(Option<String>, Option<Role>),
     Automatic,
 }
 
@@ -88,12 +92,14 @@ impl Session {
         );
         let selected = match part {
             Choice::Automatic => 0,
-            Choice::Remembered(id) => pkg
-                .song
-                .arrangements
-                .iter()
-                .position(|a| a.id == id)
-                .unwrap_or_default(),
+            Choice::Preferred(saved, role) => select_part(
+                pkg.song
+                    .arrangements
+                    .iter()
+                    .map(|a| (a.id.as_str(), a.name.as_str(), a.instrument)),
+                saved.as_deref(),
+                role,
+            ),
             Choice::Arrangement(id) => pkg
                 .song
                 .arrangements
@@ -149,10 +155,10 @@ impl Desktop {
     fn load(&mut self, path: PathBuf, part: Choice, stems: Vec<String>, ctx: &egui::Context) {
         let path = std::path::absolute(&path).unwrap_or(path);
         let part = match part {
-            Choice::Automatic => self
-                .library
-                .remembered(&path)
-                .map_or(Choice::Automatic, Choice::Remembered),
+            Choice::Automatic => Choice::Preferred(
+                self.library.remembered(&path),
+                self.library.preferred_role(),
+            ),
             other => other,
         };
         self.error.clear();

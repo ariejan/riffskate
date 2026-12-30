@@ -15,6 +15,7 @@ pub struct Entry {
     pub album: Option<String>,
     pub year: Option<u32>,
     pub duration: Duration,
+    pub cover: Option<eframe::egui::ColorImage>,
     pub parts: Vec<Part>,
 }
 
@@ -22,6 +23,7 @@ pub struct Entry {
 pub struct Part {
     pub id: String,
     pub name: String,
+    pub instrument: Instrument,
     pub tuning: String,
 }
 
@@ -90,7 +92,8 @@ fn visit(path: &Path, entries: &mut Vec<Entry>, errors: &mut Vec<String>) {
 
 fn load(path: &Path, entries: &mut Vec<Entry>, errors: &mut Vec<String>) {
     match Package::open(path) {
-        Ok(package) => {
+        Ok(mut package) => {
+            let cover = crate::covers::thumbnail(&mut package);
             let song = package.song;
             if song.arrangements.is_empty() {
                 errors.push(format!(
@@ -100,6 +103,7 @@ fn load(path: &Path, entries: &mut Vec<Entry>, errors: &mut Vec<String>) {
                 return;
             }
             entries.push(Entry {
+                cover,
                 path: path.to_path_buf(),
                 title: song.metadata.title,
                 artist: song.metadata.artist,
@@ -111,6 +115,7 @@ fn load(path: &Path, entries: &mut Vec<Entry>, errors: &mut Vec<String>) {
                     .into_iter()
                     .map(|arrangement| Part {
                         id: arrangement.id,
+                        instrument: arrangement.instrument,
                         name: arrangement.name,
                         tuning: tuning(&arrangement.tuning, arrangement.instrument),
                     })

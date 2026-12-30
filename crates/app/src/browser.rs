@@ -1,8 +1,15 @@
 //! Searchable, virtualized song library.
 
+use crate::preferences::Role;
 use crate::{catalog::Entry, preferences::Preferences};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, TextEdit, Ui, pos2, vec2};
-use std::time::Duration;
+#[cfg(test)]
+use song::Instrument;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 const MINT: Color32 = Color32::from_rgb(128, 226, 190);
 const IVORY: Color32 = Color32::from_rgb(237, 232, 214);
@@ -15,12 +22,14 @@ pub struct Browser {
     favourites_only: bool,
     sort: Sort,
     visible: Option<Vec<usize>>,
+    covers: HashMap<PathBuf, egui::TextureHandle>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Favourite(usize),
     Select(usize),
+    Preview(usize),
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -32,11 +41,21 @@ enum Sort {
 }
 
 impl Browser {
+    pub fn clear_covers(&mut self) {
+        self.covers.clear();
+    }
+
     pub fn invalidate(&mut self) {
         self.visible = None;
     }
 
-    pub fn show(&mut self, ui: &mut Ui, entries: &[Entry], prefs: &Preferences) -> Option<Action> {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        entries: &[Entry],
+        prefs: &Preferences,
+        active: Option<&Path>,
+    ) -> Option<Action> {
         let mut action = None;
 
         let old_filters = (self.sort, self.favourites_only);
@@ -49,7 +68,27 @@ impl Browser {
                         .desired_width((ui.available_width() - 345.0).max(190.0)),
                 )
                 .changed();
-            ui.toggle_value(&mut self.favourites_only, "★ Favourites");
+            let (filter_rect, filter) = ui.allocate_exact_size(vec2(112.0, 25.0), Sense::click());
+            let tint = if self.favourites_only { MINT } else { MUTED };
+            ui.painter()
+                .rect_filled(filter_rect, 5.0, Color32::from_rgb(39, 51, 51));
+            paint_star(
+                ui.painter(),
+                pos2(filter_rect.left() + 14.0, filter_rect.center().y),
+                8.0,
+                self.favourites_only,
+                tint,
+            );
+            ui.painter().text(
+                pos2(filter_rect.left() + 29.0, filter_rect.center().y),
+                Align2::LEFT_CENTER,
+                "Favourites",
+                FontId::proportional(12.0),
+                if self.favourites_only { IVORY } else { MUTED },
+            );
+            if filter.clicked() {
+                self.favourites_only = !self.favourites_only;
+            }
             ui.label("Sort by");
             egui::ComboBox::from_id_salt("library_sort")
                 .selected_text(match self.sort {
@@ -101,6 +140,7 @@ impl Browser {
             return None;
         }
 
+        let covers = &mut self.covers;
         egui::ScrollArea::vertical()
             .id_salt("library_rows")
             .auto_shrink([false, false])
@@ -108,7 +148,8 @@ impl Browser {
             .show_rows(ui, ROW_HEIGHT, visible.len(), |ui, range| {
                 for row in range {
                     let index = visible[row];
-                    if let Some(next) = song_row(ui, index, &entries[index], prefs) {
+                    if let Some(next) = song_row(ui, index, &entries[index], prefs, active, covers)
+                    {
                         action = Some(next);
                     }
                 }
@@ -136,7 +177,7 @@ impl Browser {
             let primary = match self.sort {
                 Sort::Artist => &entry.artist,
                 Sort::Title => &entry.title,
-                Sort::Tuning => &preferred_part(entry, prefs).tuning,
+                Sort::Tuning => &entry.parts[prefs.preferred(entry)].tuning,
             };
             (
                 primary.to_lowercase(),
@@ -162,18 +203,23 @@ fn matches_query(entry: &Entry, word: &str) -> bool {
             .any(|part| part.tuning.to_lowercase().contains(word))
 }
 
-fn preferred_part<'a>(entry: &'a Entry, prefs: &Preferences) -> &'a crate::catalog::Part {
-    prefs
-        .arrangement(&entry.path)
-        .and_then(|id| entry.parts.iter().find(|part| part.id == id))
-        .unwrap_or(&entry.parts[0])
-}
-
-fn song_row(ui: &mut Ui, index: usize, entry: &Entry, prefs: &Preferences) -> Option<Action> {
+fn song_row(
+    ui: &mut Ui,
+    index: usize,
+    entry: &Entry,
+    prefs: &Preferences,
+    active: Option<&Path>,
+    covers: &mut HashMap<PathBuf, egui::TextureHandle>,
+) -> Option<Action> {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
-    let star_rect = Rect::from_min_max(rect.min, pos2(rect.left() + 46.0, rect.bottom()));
-    let body_rect = Rect::from_min_max(pos2(star_rect.right(), rect.top()), rect.max);
+    let star_rect = Rect::from_min_max(rect.min, pos2(rect.left() + 42.0, rect.bottom()));
+    let preview_rect =
+        Rect::from_center_size(pos2(rect.right() - 31.0, rect.center().y), vec2(38.0, 38.0));
+    let body_rect = Rect::from_min_max(
+        pos2(star_rect.right(), rect.top()),
+        pos2(preview_rect.left() - 7.0, rect.bottom()),
+    );
     let star = ui
         .interact(
             star_rect,
@@ -185,19 +231,35 @@ fn song_row(ui: &mut Ui, index: usize, entry: &Entry, prefs: &Preferences) -> Op
         } else {
             "Add to favourites"
         });
-    let body = ui
-        .interact(
-            body_rect,
-            ui.scope_id().with((&entry.path, "body")),
-            Sense::click(),
-        )
-        .on_hover_text(format!(
+    let body = ui.interact(
+        body_rect,
+        ui.scope_id().with((&entry.path, "body")),
+        Sense::click(),
+    );
+    if body
+        .hover_pos()
+        .is_some_and(|p| p.x < rect.right() - 205. || p.y < rect.top() + 52.)
+    {
+        body.clone().on_hover_text(format!(
             "{} — {}\n{}",
             entry.title,
             entry.artist,
             entry.path.display()
         ));
-    let hovered = star.hovered() || body.hovered();
+    }
+    let playing = active == Some(entry.path.as_path());
+    let preview = ui
+        .interact(
+            preview_rect,
+            ui.scope_id().with((&entry.path, "preview")),
+            Sense::click(),
+        )
+        .on_hover_text(if playing {
+            "Stop preview"
+        } else {
+            "Play preview"
+        });
+    let hovered = star.hovered() || body.hovered() || preview.hovered();
 
     let bg = if hovered {
         Color32::from_rgb(39, 57, 55)
@@ -219,17 +281,20 @@ fn song_row(ui: &mut Ui, index: usize, entry: &Entry, prefs: &Preferences) -> Op
     }
 
     let favourite = prefs.favourite(&entry.path);
-    ui.painter().text(
-        pos2(rect.left() + 23.0, rect.center().y),
-        Align2::CENTER_CENTER,
-        if favourite { "★" } else { "☆" },
-        FontId::proportional(25.0),
+    paint_star(
+        ui.painter(),
+        pos2(rect.left() + 21.0, rect.center().y),
+        10.0,
+        favourite,
         if favourite { MINT } else { MUTED },
     );
 
-    let right_width = if width >= 700.0 { 204.0 } else { 142.0 };
-    let text_left = rect.left() + 56.0;
-    let text_right = (rect.right() - right_width - 12.0).max(text_left + 40.0);
+    let cover_rect =
+        Rect::from_min_size(pos2(rect.left() + 47.0, rect.top() + 8.0), vec2(68.0, 68.0));
+    paint_cover(ui, entry, cover_rect, covers);
+    let text_left = cover_rect.right() + 13.0;
+    let right_panel_left = (rect.right() - 288.0).max(text_left + 48.0);
+    let text_right = right_panel_left - 10.0;
     let text_painter = ui.painter().with_clip_rect(Rect::from_min_max(
         pos2(text_left, rect.top()),
         pos2(text_right, rect.bottom()),
@@ -257,10 +322,11 @@ fn song_row(ui: &mut Ui, index: usize, entry: &Entry, prefs: &Preferences) -> Op
         MUTED,
     );
 
-    let right = rect.right() - 14.0;
-    let preferred = preferred_part(entry, prefs);
+    let right = preview_rect.left() - 11.0;
+    let chosen = prefs.preferred(entry);
+    let preferred = &entry.parts[chosen];
     let right_painter = ui.painter().with_clip_rect(Rect::from_min_max(
-        pos2(text_right + 10.0, rect.top()),
+        pos2(right_panel_left, rect.top()),
         pos2(right, rect.bottom()),
     ));
     right_painter.text(
@@ -277,28 +343,205 @@ fn song_row(ui: &mut Ui, index: usize, entry: &Entry, prefs: &Preferences) -> Op
         FontId::proportional(14.0),
         IVORY,
     );
-    right_painter.text(
-        pos2(right, rect.top() + 58.0),
-        Align2::RIGHT_TOP,
-        format!(
-            "{} {}",
-            entry.parts.len(),
-            if entry.parts.len() == 1 {
-                "part"
-            } else {
-                "parts"
-            }
-        ),
-        FontId::proportional(11.0),
-        MUTED,
+    paint_part_badges(ui, entry, chosen, right, rect.top() + 65.0);
+    ui.painter().rect_filled(
+        preview_rect,
+        8.0,
+        if playing {
+            MINT
+        } else {
+            Color32::from_rgb(54, 75, 70)
+        },
     );
+    let icon_color = if playing {
+        Color32::from_rgb(22, 42, 38)
+    } else {
+        IVORY
+    };
+    if playing {
+        ui.painter().rect_filled(
+            Rect::from_center_size(preview_rect.center(), vec2(11.0, 11.0)),
+            1.0,
+            icon_color,
+        );
+    } else {
+        let c = preview_rect.center();
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![
+                pos2(c.x - 4.0, c.y - 7.0),
+                pos2(c.x + 7.0, c.y),
+                pos2(c.x - 4.0, c.y + 7.0),
+            ],
+            icon_color,
+            Stroke::NONE,
+        ));
+    }
 
     if star.clicked() {
         Some(Action::Favourite(index))
+    } else if preview.clicked() {
+        Some(Action::Preview(index))
     } else if body.clicked() {
         Some(Action::Select(index))
     } else {
         None
+    }
+}
+
+fn paint_star(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    radius: f32,
+    filled: bool,
+    color: Color32,
+) {
+    let points: Vec<_> = (0..10)
+        .map(|point| {
+            let angle = -std::f32::consts::FRAC_PI_2 + point as f32 * std::f32::consts::PI / 5.0;
+            let distance = if point % 2 == 0 {
+                radius
+            } else {
+                radius * 0.43
+            };
+            pos2(
+                center.x + distance * angle.cos(),
+                center.y + distance * angle.sin(),
+            )
+        })
+        .collect();
+    if filled {
+        // A star is concave. Fill a triangle fan around its centre.
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(center, color);
+        for &point in &points {
+            mesh.colored_vertex(point, color);
+        }
+        for i in 0..10 {
+            mesh.add_triangle(0, i + 1, (i + 1) % 10 + 1);
+        }
+        painter.add(mesh);
+    }
+    painter.add(egui::Shape::closed_line(points, Stroke::new(1.7, color)));
+}
+
+fn paint_cover(
+    ui: &mut Ui,
+    entry: &Entry,
+    rect: Rect,
+    covers: &mut HashMap<PathBuf, egui::TextureHandle>,
+) {
+    if let Some(image) = &entry.cover {
+        let texture = covers.entry(entry.path.clone()).or_insert_with(|| {
+            ui.ctx().load_texture(
+                format!("cover:{}", entry.path.display()),
+                image.clone(),
+                egui::TextureOptions::LINEAR,
+            )
+        });
+        ui.painter().image(
+            texture.id(),
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        return;
+    }
+    let painter = ui.painter();
+    painter.rect_filled(rect, 5.0, Color32::from_rgb(44, 75, 69));
+    let inner = rect.shrink(8.0);
+    painter.circle_stroke(
+        pos2(inner.center().x, inner.center().y - 2.0),
+        16.0,
+        Stroke::new(1.5, Color32::from_rgb(89, 143, 126)),
+    );
+    painter.circle_filled(pos2(inner.center().x, inner.center().y - 2.0), 4.0, MINT);
+    for (n, height) in [7.0, 14.0, 19.0, 11.0, 6.0].into_iter().enumerate() {
+        let x = inner.left() + 8.0 + n as f32 * 9.0;
+        painter.line_segment(
+            [
+                pos2(x, rect.bottom() - 13.0 - height / 2.0),
+                pos2(x, rect.bottom() - 13.0 + height / 2.0),
+            ],
+            Stroke::new(2.0, MINT),
+        );
+    }
+}
+
+fn badge(part: &crate::catalog::Part) -> (&'static str, Color32) {
+    match Role::classify(part.instrument, &part.id, &part.name) {
+        Role::Bass => ("B", Color32::from_rgb(139, 179, 230)),
+        Role::Rhythm => ("R", Color32::from_rgb(230, 194, 128)),
+        Role::Lead
+            if [&part.id, &part.name]
+                .iter()
+                .any(|s| s.to_ascii_lowercase().contains("alt")) =>
+        {
+            ("L+", Color32::from_rgb(236, 161, 146))
+        }
+        Role::Lead => ("L", MINT),
+        Role::Guitar => ("G", MUTED),
+    }
+}
+
+fn paint_part_badges(ui: &mut Ui, entry: &Entry, chosen: usize, right: f32, y: f32) {
+    let count = entry.parts.len().min(5);
+    for (i, part) in entry.parts.iter().take(count).enumerate() {
+        let c = pos2(right - 12. - (count - 1 - i) as f32 * 27., y);
+        let hit = Rect::from_center_size(c, vec2(25., 23.));
+        let response = ui.interact(
+            hit,
+            ui.scope_id().with((&entry.path, "part", i)),
+            Sense::hover(),
+        );
+        if i == 4 && entry.parts.len() > count {
+            ui.painter().text(
+                c,
+                Align2::CENTER_CENTER,
+                format!("+{}", entry.parts.len() - i),
+                FontId::proportional(11.),
+                IVORY,
+            );
+            response.on_hover_ui(|ui| {
+                for p in &entry.parts[i..] {
+                    ui.label(format!("{} · {}", p.name, p.tuning));
+                }
+            });
+            break;
+        }
+        response.on_hover_text(format!("{} · {}", part.name, part.tuning));
+        let (label, color) = badge(part);
+        // A guitar pick with a rounded shoulder and pointed tip.
+        let outline = [
+            (-11., -4.),
+            (-10., -8.),
+            (-6., -10.),
+            (6., -10.),
+            (10., -8.),
+            (11., -4.),
+            (9., 2.),
+            (4., 9.),
+            (0., 11.),
+            (-4., 9.),
+            (-9., 2.),
+        ];
+        let points = outline.map(|(x, y)| c + vec2(x, y)).to_vec();
+        let fill = if i == chosen {
+            color
+        } else {
+            color.gamma_multiply(0.1)
+        };
+        ui.painter().add(egui::Shape::convex_polygon(
+            points,
+            fill,
+            Stroke::new(1., color),
+        ));
+        ui.painter().text(
+            c - vec2(0., 1.5),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(11.),
+            if i == chosen { renderer::BG } else { color },
+        );
     }
 }
 
@@ -333,15 +576,40 @@ mod tests {
             album: Some("Practice Album".into()),
             year: Some(2024),
             duration: Duration::from_secs(125),
+            cover: None,
             parts: tunings
                 .iter()
                 .map(|(id, tuning)| Part {
                     id: (*id).into(),
                     name: (*id).into(),
                     tuning: (*tuning).into(),
+                    instrument: if *id == "bass" {
+                        Instrument::Bass
+                    } else {
+                        Instrument::Guitar
+                    },
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn distinguishes_alternate_lead_and_bass() {
+        let song = entry(
+            "a",
+            "Artist",
+            "Title",
+            &[
+                ("lead", "E"),
+                ("lead_alt", "D"),
+                ("rhythm", "C"),
+                ("bass", "B"),
+            ],
+        );
+        assert_eq!(
+            song.parts.iter().map(|p| badge(p).0).collect::<Vec<_>>(),
+            ["L", "L+", "R", "B"]
+        );
     }
 
     #[test]
@@ -390,7 +658,10 @@ mod tests {
         let mut output = ctx.run_ui(Default::default(), |ui| {
             ui.set_width(800.0);
             ui.set_height(500.0);
-            assert_eq!(browser.show(ui, &entries, &Preferences::default()), None);
+            assert_eq!(
+                browser.show(ui, &entries, &Preferences::default(), None),
+                None
+            );
         });
         output.textures_delta.clear();
         assert!(!output.shapes.is_empty());

@@ -147,3 +147,17 @@ fn mixdown_exclusion() {
     assert!(p.song.stems[0].enabled);
     assert_eq!(p.song.stems.iter().filter(|s| s.enabled).count(), 1);
 }
+
+#[test]
+fn optional_media_uses_checked_archive_paths() {
+    let path = archive(
+        "media",
+        &format!("{BASE}cover: ../outside.png\npreview: s.wav\n"),
+        "s.wav",
+    );
+    let mut pkg = Package::open(&path).unwrap();
+    assert!(format!("{:#}", pkg.cover().unwrap_err()).contains("unsafe package path"));
+    assert_eq!(pkg.preview().unwrap(), Some(vec![]));
+    drop(pkg);
+    fs::remove_file(path).unwrap();
+}

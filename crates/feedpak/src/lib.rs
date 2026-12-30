@@ -10,6 +10,8 @@ use wire::*;
 pub struct Package {
     pub song: Song,
     source: Source,
+    cover: Option<String>,
+    preview: Option<String>,
 }
 impl Package {
     pub fn open(path: &Path) -> Result<Self> {
@@ -135,8 +137,33 @@ impl Package {
                 sections,
             },
             source,
+            cover: m.cover,
+            preview: m.preview,
         })
     }
+    /// Optional media is only read on request, so missing artwork doesn't block practice.
+    pub fn cover(&mut self) -> Result<Option<Vec<u8>>> {
+        self.cover
+            .as_deref()
+            .map(|path| {
+                self.source
+                    .read(path, 8 * MIB)
+                    .with_context(|| format!("reading cover {path}"))
+            })
+            .transpose()
+    }
+
+    pub fn preview(&mut self) -> Result<Option<Vec<u8>>> {
+        self.preview
+            .as_deref()
+            .map(|path| {
+                self.source
+                    .read(path, 32 * MIB)
+                    .with_context(|| format!("reading preview {path}"))
+            })
+            .transpose()
+    }
+
     /// Override the default mix without ever layering the full recording.
     pub fn select_stems(&mut self, ids: &[String]) -> Result<()> {
         if ids.is_empty() {

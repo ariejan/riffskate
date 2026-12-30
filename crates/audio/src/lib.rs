@@ -120,6 +120,17 @@ pub fn output_devices() -> Result<Vec<String>> {
 }
 impl Player {
     pub fn open(stems: impl Iterator<Item = Result<Vec<u8>>>) -> Result<Self> {
+        Self::open_inner(stems, None)
+    }
+    /// Play a centered excerpt of the default mix. The buffer itself is cropped
+    /// so playback ends even when the UI is not polling.
+    pub fn open_excerpt(stems: impl Iterator<Item = Result<Vec<u8>>>) -> Result<Self> {
+        Self::open_inner(stems, Some(30))
+    }
+    fn open_inner(
+        stems: impl Iterator<Item = Result<Vec<u8>>>,
+        seconds: Option<u32>,
+    ) -> Result<Self> {
         let host = cpal::default_host();
         let device = host
             .default_output_device()
@@ -132,7 +143,7 @@ impl Player {
             (8000..=192000).contains(&rate),
             "unsupported output rate {rate}"
         );
-        let samples = decode::mix(stems, rate)?;
+        let samples = excerpt(decode::mix(stems, rate)?, rate, seconds);
         let len = samples.len() as u64 / 2;
         let shared = Arc::new(Shared::default());
         shared.gain.store(80, SeqCst);
@@ -220,6 +231,16 @@ impl Player {
         self.shared.gain.store(value.min(100), SeqCst)
     }
 }
+
+fn excerpt(samples: Vec<f32>, rate: u32, seconds: Option<u32>) -> Vec<f32> {
+    let Some(seconds) = seconds else {
+        return samples;
+    };
+    let frames = samples.len() / 2;
+    let wanted = frames.min(rate as usize * seconds as usize);
+    let start = (frames - wanted) / 2;
+    samples[start * 2..(start + wanted) * 2].to_vec()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,5 +276,11 @@ mod tests {
         assert_eq!(s.frame(108, 10), 10);
         s.set(0, false);
         assert_eq!(s.frame(200, 10), 0);
+    }
+    #[test]
+    fn excerpt_crops_centered_stereo_frames() {
+        let samples: Vec<_> = (0..20).map(|i| i as f32).collect();
+        assert_eq!(excerpt(samples.clone(), 2, Some(3)), samples[4..16]);
+        assert_eq!(excerpt(samples.clone(), 2, Some(30)), samples);
     }
 }

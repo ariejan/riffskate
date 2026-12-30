@@ -1,7 +1,9 @@
 mod browser;
 mod catalog;
+mod covers;
 mod library;
 mod preferences;
+mod preview;
 use anyhow::{Context, Result};
 mod desktop;
 use clap::Parser;

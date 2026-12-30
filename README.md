@@ -42,6 +42,18 @@ which packages could not be read.
 
 Search by title, artist, album or tuning. Sort by artist, title or tuning, click
 a star to favourite a song, and use **Favourites** to show just those songs.
+The library shows a thumbnail from each package’s JPEG or PNG cover when
+available. Click the play button on a row to hear its preview clip. For songs
+without a clip, Riffskate plays up to 30 seconds from the middle of the default
+mix. Click again to stop. Selecting another preview or opening a song stops the
+current one.
+
+In **Settings → Preferred arrangement**, choose Lead, Rhythm, Bass or First
+available. A saved choice for a specific song takes priority. If neither choice
+is available, Riffskate uses the first playable part. Guitar-pick icons show
+lead (L), alternate lead (L+), rhythm (R), bass (B) and other guitar parts (G).
+The filled pick marks the selected part. Hover over a pick for its name and tuning.
+
 Select a song, choose an arrangement and click **Start practice**. Changes made
 in the practice dropdown also update the selection for next time. The library
 displays and sorts by the selected arrangement’s tuning. Escape returns to the
