@@ -135,6 +135,10 @@ Use + to spread out dense passages.
 
 ## Verification
 
+The Native workflow runs workspace tests on Linux, macOS and Windows on every
+push and pull request. Tests run before lint checks, and a failure on one
+platform leaves the other platforms running. CI uses the latest stable Rust.
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings

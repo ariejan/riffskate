@@ -97,6 +97,69 @@ impl Tuning {
     }
 }
 
+#[derive(Debug)]
+pub struct Beat {
+    pub at: Position,
+    pub measure: Option<u32>,
+}
+#[derive(Debug)]
+pub struct Section {
+    pub at: Position,
+    pub name: String,
+}
+#[derive(Debug)]
+pub struct Note {
+    pub at: Position,
+    pub string: StringIndex,
+    pub fret: u8,
+    pub sustain: Duration,
+    pub techniques: Vec<Technique>,
+}
+#[derive(Debug)]
+pub struct Chord {
+    pub at: Position,
+    pub template: Option<i32>,
+    pub name: Option<String>,
+    pub notes: Vec<Note>,
+}
+#[derive(Debug)]
+pub struct HandShape {
+    pub start: Position,
+    pub end: Position,
+    pub name: String,
+}
+#[derive(Debug, PartialEq)]
+pub enum Technique {
+    Slide(i16),
+    UnpitchedSlide(i16),
+    Bend { peak: f32, kind: BendKind },
+    Hammer,
+    Pull,
+    Harmonic,
+    Pinch,
+    PalmMute,
+    Mute,
+    Vibrato,
+    Tremolo,
+    Accent,
+    Ghost,
+    Tap,
+    Link,
+    HandMute,
+    Pop,
+    Slap,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BendKind {
+    #[default]
+    Up,
+    Release,
+    PreBend,
+    PreBendRelease,
+    RoundTrip,
+}
+
 #[cfg(test)]
 mod tuning_tests {
     use super::{Instrument, StringIndex, Tuning};
@@ -161,66 +224,4 @@ mod tuning_tests {
             );
         }
     }
-}
-#[derive(Debug)]
-pub struct Beat {
-    pub at: Position,
-    pub measure: Option<u32>,
-}
-#[derive(Debug)]
-pub struct Section {
-    pub at: Position,
-    pub name: String,
-}
-#[derive(Debug)]
-pub struct Note {
-    pub at: Position,
-    pub string: StringIndex,
-    pub fret: u8,
-    pub sustain: Duration,
-    pub techniques: Vec<Technique>,
-}
-#[derive(Debug)]
-pub struct Chord {
-    pub at: Position,
-    pub template: Option<i32>,
-    pub name: Option<String>,
-    pub notes: Vec<Note>,
-}
-#[derive(Debug)]
-pub struct HandShape {
-    pub start: Position,
-    pub end: Position,
-    pub name: String,
-}
-#[derive(Debug, PartialEq)]
-pub enum Technique {
-    Slide(i16),
-    UnpitchedSlide(i16),
-    Bend { peak: f32, kind: BendKind },
-    Hammer,
-    Pull,
-    Harmonic,
-    Pinch,
-    PalmMute,
-    Mute,
-    Vibrato,
-    Tremolo,
-    Accent,
-    Ghost,
-    Tap,
-    Link,
-    HandMute,
-    Pop,
-    Slap,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum BendKind {
-    #[default]
-    Up,
-    Release,
-    PreBend,
-    PreBendRelease,
-    RoundTrip,
 }
