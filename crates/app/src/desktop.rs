@@ -445,7 +445,7 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
     );
     ui.put(
         Rect::from_center_size(pos2(right - 48., y), vec2(96., 38.)),
-        egui::Button::new("← Library"),
+        crate::library::back_button,
     )
 }
 

@@ -131,7 +131,7 @@ impl Library {
     }
 
     fn settings(&mut self, ui: &mut Ui) {
-        if ui.button("← Library").clicked() {
+        if back_button(ui).clicked() {
             self.back();
         }
         ui.add_space(16.);
@@ -200,7 +200,7 @@ impl Library {
                 return None;
             }
             Page::Arrangement { song, ref mut part } => {
-                if ui.button("← Library").clicked() {
+                if back_button(ui).clicked() {
                     self.back();
                     return None;
                 }
@@ -297,6 +297,27 @@ impl Library {
     }
 }
 
+pub fn back_button(ui: &mut Ui) -> egui::Response {
+    let id = egui::IdSalt::new("back");
+    let icon = egui::Atom::custom(id, egui::Vec2::splat(12.));
+    let button = egui::Button::new((icon, "Library")).atom_ui(ui);
+    if let Some(rect) = button.rect(id) {
+        let c = rect.center();
+        let stroke = egui::Stroke::new(1.6, ui.visuals().text_color());
+        ui.painter()
+            .line_segment([c - egui::vec2(5., 0.), c + egui::vec2(5., 0.)], stroke);
+        ui.painter().line(
+            vec![
+                c - egui::vec2(0., 5.),
+                c - egui::vec2(5., 0.),
+                c + egui::vec2(0., 5.),
+            ],
+            stroke,
+        );
+    }
+    button.response
+}
+
 fn primary(ui: &mut Ui, label: &str) -> bool {
     ui.add(egui::Button::new(RichText::new(label).color(BG).strong()).fill(ACTIVE))
         .clicked()
@@ -327,6 +348,26 @@ fn picker(ui: &mut Ui, entry: &Entry, part: &mut usize) -> bool {
 mod tests {
     use super::*;
     use egui::{Event, Pos2, RawInput, Rect, vec2};
+
+    #[test]
+    fn back_button_uses_plain_text_and_a_drawn_arrow() {
+        let mut frame = egui::Context::default().run_ui(Default::default(), |ui| {
+            back_button(ui);
+        });
+        frame.textures_delta.clear();
+        assert!(
+            frame
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Library"))
+        );
+        assert!(
+            frame
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, egui::Shape::Path(p) if p.points.len() == 3))
+        );
+    }
 
     #[test]
     fn library_click_restores_part_by_id_and_returns_selection() {
