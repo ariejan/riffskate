@@ -1,11 +1,13 @@
 # Practice view
 
-Practice defaults to a perspective highway. Keep frets fixed across the neck,
+Practice defaults to a perspective highway. Lay out frets across the neck,
 strings stacked vertically and time along the road. Project the blocks, their
 sustain ribbons and beat lines together. Give each attack a foot on the road
 so a player can distinguish the moment of arrival from a block crossing a
 different string. The near neck carries pitch names at both ends and a
-numbered fret scale below the strings.
+numbered fret scale below the strings. Frame the current passage with at
+least eight columns. Ease into position changes before the new notes appear
+and let the player finish a sustain before moving its fret out of view.
 
 The alternate horizontal tablature view has a stationary playhead at 20%.
 Both views fill the space between the practice controls and transport.

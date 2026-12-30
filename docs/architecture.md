@@ -16,9 +16,15 @@ the app and never change chart timestamps or playback rate.
 Both views use the same offset-adjusted position. The 3D highway projects
 world coordinates into egui shapes, drawing visible notes from far to near.
 Depth is the difference between event time and the current position divided
-by the lookahead. At depth zero the projection matches the fixed neck. The
-arrangement’s highest fret or slide target determines the neck width in frets,
-with at least twelve fretted positions plus the open string column.
+by the lookahead. At depth zero the projection matches the near neck.
+
+The camera samples fret ranges every 600 ms of chart time and blends four
+adjacent ranges with a cubic B-spline. Each sample covers the full lookahead
+plus two sample intervals on either side and 350 ms of extra history. This
+keeps all visible notes, chord members and slide targets inside the blended
+range. Each range includes at least eight columns. During longer rests the
+nearest event supplies the framing. All camera movement follows absolute song
+time, including after a seek or a switch from tablature.
 
 Sustains are clipped to the visible time window. Slides interpolate fret
 position at each clipped endpoint, so a seek into a slide shows the remaining

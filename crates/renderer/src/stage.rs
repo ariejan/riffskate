@@ -1,4 +1,5 @@
 //! A fret is a column, string height is elevation, and time is distance from the neck.
+mod camera;
 mod gem;
 
 use egui::{
@@ -13,7 +14,7 @@ const PERSPECTIVE: f32 = 1.45;
 struct Stage<'a> {
     view: &'a View,
     neck: Rect,
-    columns: usize,
+    window: camera::Window,
     strings: usize,
     horizon: f32,
 }
@@ -55,12 +56,6 @@ fn destination(note: &Note) -> u8 {
 
 impl<'a> Stage<'a> {
     fn new(view: &'a View, r: Rect, a: &Arrangement, strings: usize) -> Self {
-        // Keep the neck fixed through rests and seeks, including slides to otherwise unused frets.
-        let highest = notes(a)
-            .map(|n| n.fret.max(destination(n)))
-            .max()
-            .unwrap_or(0);
-        let columns = usize::from(highest.max(12)) + 1;
         let width = r.width() - 2. * (r.width() * 0.06).clamp(34., 80.);
         let height = (r.height() * 0.34).min(strings as f32 * 38.);
         let bottom = r.bottom() - 32.;
@@ -73,7 +68,7 @@ impl<'a> Stage<'a> {
         Self {
             view,
             neck,
-            columns,
+            window: camera::window(view, a),
             strings,
             horizon,
         }
@@ -90,7 +85,10 @@ impl<'a> Stage<'a> {
     fn project(&self, column: f32, elevation: f32, z: f32) -> Pos2 {
         let scale = Self::scale(z);
         pos2(
-            self.neck.center().x + (column / self.columns as f32 - 0.5) * self.neck.width() * scale,
+            self.neck.center().x
+                + ((column - self.window.left) / self.window.width() - 0.5)
+                    * self.neck.width()
+                    * scale,
             self.horizon + (self.neck.bottom() - elevation - self.horizon) * scale,
         )
     }
@@ -100,28 +98,32 @@ impl<'a> Stage<'a> {
         self.neck.height() * (1. - (lane as f32 + 0.5) / self.strings as f32)
     }
 
+    fn columns(&self) -> std::ops::Range<usize> {
+        self.window.left.floor() as usize..self.window.right.ceil() as usize
+    }
+
     fn road(&self, p: &Painter) {
         let floor = |x, z| self.project(x, 0., z);
-        for col in 0..self.columns {
-            let x = col as f32;
+        for col in self.columns() {
+            let x = (col as f32).max(self.window.left);
+            let end = (col as f32 + 1.).min(self.window.right);
             let fill = match col {
                 0 => Color::from_rgb(32, 54, 59),
                 3 | 5 | 7 | 9 | 12 | 15 | 17 | 19 | 21 | 24 => Color::from_rgb(40, 49, 60),
                 _ => Color::from_rgb(31, 38, 47),
             };
             p.add(Shape::convex_polygon(
-                vec![
-                    floor(x, 0.),
-                    floor(x, 1.),
-                    floor(x + 1., 1.),
-                    floor(x + 1., 0.),
-                ],
+                vec![floor(x, 0.), floor(x, 1.), floor(end, 1.), floor(end, 0.)],
                 fill,
                 Stroke::NONE,
             ));
         }
         // The two elevated rails carry the measure and chord cues at string height.
-        for x in [0., self.columns as f32] {
+        for x in [self.window.left, self.window.right] {
+            p.line_segment(
+                [floor(x, 1.), floor(x, 0.)],
+                Stroke::new(2., ACTIVE.gamma_multiply(0.65)),
+            );
             let rail = |z| self.project(x, self.neck.height(), z);
             p.add(Shape::convex_polygon(
                 vec![floor(x, 0.), rail(0.), rail(1.), floor(x, 1.)],
@@ -133,30 +135,27 @@ impl<'a> Stage<'a> {
                 Stroke::new(1.5, Color::from_white_alpha(66)),
             );
         }
-        for col in 0..=self.columns {
-            let outer = col == 0 || col == self.columns;
+        for col in self.columns().skip(1) {
             let x = col as f32;
-            let stroke = if outer {
-                Stroke::new(2., ACTIVE.gamma_multiply(0.65))
-            } else {
-                Stroke::new(1., Color::from_white_alpha(32))
-            };
-            p.line_segment([floor(x, 1.), floor(x, 0.)], stroke);
+            p.line_segment(
+                [floor(x, 1.), floor(x, 0.)],
+                Stroke::new(1., Color::from_white_alpha(32)),
+            );
         }
     }
 
     fn timeline(&self, p: &Painter, song: &Song) {
-        let edge = self.columns as f32;
+        let edge = self.window.right;
         let floor = |x, z| self.project(x, 0., z);
         for beat in &song.beats {
             let z = self.depth(beat.at);
             if !(0. ..=1.).contains(&z) {
                 continue;
             }
-            let left = floor(0., z);
+            let left = floor(self.window.left, z);
             let stroke = if let Some(number) = beat.measure {
                 p.text(
-                    self.project(0., self.neck.height(), z) - vec2(9., 0.),
+                    self.project(self.window.left, self.neck.height(), z) - vec2(9., 0.),
                     Align2::RIGHT_CENTER,
                     number,
                     FontId::monospace(13.),
@@ -173,10 +172,10 @@ impl<'a> Stage<'a> {
             if !(0. ..=1.).contains(&z) {
                 continue;
             }
-            let left = floor(0., z);
+            let left = floor(self.window.left, z);
             p.line_segment([left, floor(edge, z)], Stroke::new(1.5, ACTIVE));
             p.text(
-                self.project(0., self.neck.height(), z) - vec2(9., 10.),
+                self.project(self.window.left, self.neck.height(), z) - vec2(9., 10.),
                 Align2::RIGHT_BOTTOM,
                 &section.name,
                 FontId::proportional(14.),
@@ -188,11 +187,12 @@ impl<'a> Stage<'a> {
     fn neck(&self, p: &Painter, labels: &[&str]) {
         let r = self.neck;
         p.rect_filled(r, 0, Color::from_black_alpha(112));
-        let spacing = r.width() / self.columns as f32;
-        for col in 0..self.columns {
-            let x = r.left() + spacing * col as f32;
+        let spacing = r.width() / self.window.width();
+        let frets = p.with_clip_rect(Rect::from_min_max(r.min, pos2(r.right(), r.bottom() + 32.)));
+        for col in self.columns() {
+            let x = r.left() + spacing * (col as f32 - self.window.left);
             let nut = col == 1;
-            p.vline(
+            frets.vline(
                 x,
                 r.y_range(),
                 Stroke::new(
@@ -202,22 +202,23 @@ impl<'a> Stage<'a> {
             );
             let center = pos2(x + spacing / 2., r.bottom() + 16.);
             if matches!(col % 12, 3 | 5 | 7 | 9) {
-                p.circle_filled(
+                frets.circle_filled(
                     pos2(center.x, r.center().y),
                     3.,
                     Color::from_white_alpha(96),
                 );
             } else if col > 0 && col % 12 == 0 {
                 for offset in [-5., 5.] {
-                    p.circle_filled(
+                    frets.circle_filled(
                         pos2(center.x + offset, r.center().y),
                         3.,
                         Color::from_white_alpha(96),
                     );
                 }
             }
-            if spacing >= 18. || col % 3 == 0 {
-                p.text(
+            let margin = (center.x - r.left()).min(r.right() - center.x);
+            if margin >= 11. && (spacing >= 18. || col % 3 == 0) {
+                frets.text(
                     center,
                     Align2::CENTER_CENTER,
                     col,
@@ -228,7 +229,7 @@ impl<'a> Stage<'a> {
         }
         p.hline(r.x_range(), r.bottom(), Stroke::new(2., TEXT));
         for (i, label) in labels.iter().enumerate() {
-            let y = self.project(0., self.elevation(i), 0.).y;
+            let y = self.project(self.window.left, self.elevation(i), 0.).y;
             let color = COLORS[i];
             p.hline(
                 r.x_range(),
@@ -256,7 +257,7 @@ impl<'a> Stage<'a> {
     }
 
     fn cues(&self, p: &Painter, a: &Arrangement) {
-        let right = |z| self.project(self.columns as f32, self.neck.height(), z);
+        let right = |z| self.project(self.window.right, self.neck.height(), z);
         let name = |z, text: &str| {
             p.text(
                 right(z) + vec2(7., 0.),
@@ -319,7 +320,7 @@ impl<'a> Stage<'a> {
             .collect();
         visible.sort_by(|a, b| b.1.total_cmp(&a.1));
         let height = (self.neck.height() / self.strings as f32 * 0.76)
-            .min(self.neck.width() / self.columns as f32 * 0.56)
+            .min(self.neck.width() / self.window.width() * 0.56)
             .clamp(9., 28.);
         let pointer = p
             .ctx()
@@ -344,7 +345,7 @@ impl<'a> Stage<'a> {
             let center = self.project(col(z), h, z);
             let base = self.project(col(z), 0., z);
             if active {
-                let half = self.neck.width() / self.columns as f32 * 0.48;
+                let half = self.neck.width() / self.window.width() * 0.48;
                 p.rect_filled(
                     Rect::from_min_max(
                         pos2(center.x - half, self.neck.top()),

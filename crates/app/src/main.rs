@@ -287,7 +287,13 @@ mod highway_tests {
         };
         let start = slide(0.5);
         let middle = slide(0.625);
-        assert!((middle.x - start.x - 220.).abs() < 1.);
+        // The slide midpoint should sit on fret 11, regardless of camera zoom.
+        let midpoint = frame(&song, 0, 0.625, false, 210.)
+            .into_iter()
+            .find(|(label, p)| label == "11" && p.y > 468.)
+            .unwrap()
+            .1;
+        assert!((middle.x - midpoint.x).abs() < 1.);
         assert_eq!(start.y, middle.y);
         let chord = frame(&song, 0, 2.5, false, 210.);
         assert_eq!(
@@ -312,5 +318,36 @@ mod highway_tests {
                 .iter()
                 .any(|(label, _)| label == "Em")
         );
+    }
+
+    #[test]
+    fn highway_frames_each_passage_and_returns_to_it_on_seek() {
+        let mut song = fixture();
+        let a = &mut song.arrangements[0];
+        a.notes.clear();
+        // Keep the fixture's open chord at 2.5 seconds, then jump up the neck.
+        for fret in [17, 21] {
+            a.notes.push(song::Note {
+                at: song::Position(10.),
+                string: song::StringIndex(0),
+                fret,
+                sustain: std::time::Duration::from_secs(2),
+                techniques: vec![],
+            });
+        }
+        let labels = |at, speed| {
+            frame(&song, 0, at, false, speed)
+                .into_iter()
+                .filter_map(|(label, p)| (p.y > 468.).then(|| label.parse::<u8>().unwrap()))
+                .collect::<Vec<_>>()
+        };
+        let low = labels(2., 210.);
+        assert_eq!(low, (0..=7).collect::<Vec<_>>());
+        let high = labels(11., 210.);
+        assert!(high.contains(&17) && high.contains(&21) && high.len() <= 8);
+        assert_eq!(labels(2., 210.), low);
+        // Long lookahead has to accommodate both positions at once.
+        let wide = labels(2., 60.);
+        assert!(wide.contains(&0) && wide.contains(&21));
     }
 }

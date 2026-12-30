@@ -129,6 +129,11 @@ block lands on its string and lights up.** Its short vertical guide touches the
 white baseline at that instant. Hold through the coloured trail and follow a
 slide across the neck. Hover a block for the full technique list.
 
+The highway automatically zooms and pans to the frets you need. It shows at
+least eight columns, widens for upcoming position changes and keeps held notes
+and slide destinations in view. Fret numbers always refer to the instrument.
+A longer lookahead can show more of the neck at once.
+
 A frame groups the notes of a chord. Look to the right rail for chord names
 and mint lines marking held shapes. The left rail shows sections and measure
 numbers. The default lookahead is four seconds. Press **+** for faster travel
