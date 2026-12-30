@@ -60,6 +60,32 @@ fn legacy() {
     assert_eq!(a.notes[0].string, StringIndex(3));
     fs::remove_file(p).unwrap();
 }
+
+#[test]
+fn versioned_bass_tuning_padding() {
+    let manifest = format!(
+        "{}feedpak_version: 1.13.0",
+        BASE.replace("-2,0,0,0,0,0", "0,0,0,0,0,0")
+    );
+    for (name, manifest, expected) in [
+        ("inferred-bass", manifest.clone(), &["E", "A", "D", "G"][..]),
+        (
+            "explicit-bass",
+            manifest.replace("id: bass,", "id: bass, type: bass,"),
+            &["B", "E", "A", "D", "G", "C"][..],
+        ),
+    ] {
+        let archive = archive(name, &manifest, "s.wav");
+        let p = archive.with_extension("feedpak");
+        fs::rename(archive, &p).unwrap();
+        let song = Package::open(&p).unwrap().song;
+        let a = &song.arrangements[0];
+        assert_eq!(a.tuning.labels(a.instrument), expected);
+        assert_eq!(a.notes[0].string, StringIndex(3));
+        fs::remove_file(p).unwrap();
+    }
+}
+
 #[test]
 fn invalid() {
     for (name, m, extra, err) in [

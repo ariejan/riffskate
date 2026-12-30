@@ -187,8 +187,9 @@ fn arrangement(e: Entry, c: &mut Chart, legacy: bool) -> Result<Arrangement> {
         (4..=8).contains(&offsets.len()),
         "invalid tuning for {name}"
     );
+    // Some versioned exports also carry legacy padding on inferred bass parts.
     if bass
-        && legacy
+        && (legacy || e.r#type.is_none())
         && offsets.len() == 6
         && offsets[4..] == [0, 0]
         && c.notes

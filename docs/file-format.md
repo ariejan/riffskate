@@ -9,8 +9,9 @@ unless the manifest names a v1 song timeline. Notes use zero-based low-to-high
 strings and seconds. Chord children inherit the chord time.
 
 Manifest tuning, cents and capo win over chart fields. Instrument type wins over
-bass name/id and short tuning heuristics. For legacy or unversioned bass, six slots
-with two zero pads and no notes above string 3 imply four strings. Extended pitch
+bass name/id and short tuning heuristics. For legacy packages and bass parts
+inferred from the arrangement name or id, six slots with two trailing zeros and
+no notes or chord notes on the last two strings imply four strings. Extended pitch
 labels assume low B on five-string bass and seven-string guitar, high C added for
 six-string bass, low F# added for eight-string guitar. Raw offsets remain inspectable.
 
