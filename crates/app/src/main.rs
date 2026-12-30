@@ -1,3 +1,7 @@
+mod browser;
+mod catalog;
+mod library;
+mod preferences;
 use anyhow::{Context, Result};
 mod desktop;
 use clap::Parser;

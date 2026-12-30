@@ -31,7 +31,32 @@ riffskate --stem drums --stem guitar song.feedpak
 riffskate --list-outputs
 ```
 
-With no path, browse from the current directory or drop a file or song folder.
+## Song library
+
+Launch without a path to browse your library. Riffskate creates **Riffskate Songs**
+in your system Documents folder (or home folder if Documents is unavailable).
+Use **Settings → Choose folder** to point it at an existing collection. The
+background scan includes subfolders, Feedpak and Sloppak archives, and unpacked
+song folders. Use **Refresh** after adding songs. Expand **Scan issues** to see
+which packages could not be read.
+
+Search by title, artist, album or tuning. Sort by artist, title or tuning, click
+a star to favourite a song, and use **Favourites** to show just those songs.
+Select a song, choose an arrangement and click **Start practice**. Changes made
+in the practice dropdown also update the selection for next time. The library
+displays and sorts by the selected arrangement’s tuning. Escape returns to the
+library after leaving fullscreen.
+
+The folder, stars and arrangement IDs are saved in `riffskate/preferences.json`
+under your system configuration directory. Choices are keyed by package path,
+so moving or renaming a package gives it a fresh entry. Song files stay untouched.
+
+## Opening individual songs
+
+Use **Open song** for an archive, or drop a file or unpacked song folder onto
+the window. Direct opens use the saved arrangement when available. Explicit
+command-line part flags take precedence.
+
 Inspection prints manifest duration and counts chord members as notes. It opens
 neither window nor audio device. Playback uses the default system output and
 the decoded duration. Use --inspect to find stem IDs. Pass --stem full by

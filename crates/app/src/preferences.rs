@@ -1,0 +1,154 @@
+use anyhow::{Context, Result, anyhow};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// Settings stored outside song packages and restored on the next launch.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub root: PathBuf,
+    favourites: BTreeSet<PathBuf>,
+    arrangements: BTreeMap<PathBuf, String>,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            root: Self::default_root(),
+            favourites: BTreeSet::new(),
+            arrangements: BTreeMap::new(),
+        }
+    }
+}
+
+impl Preferences {
+    /// Load settings, returning a warning when a damaged or unreadable file was ignored.
+    pub fn load() -> (Self, Option<String>) {
+        let Some(path) = settings_path() else {
+            return (
+                Self::default(),
+                Some("Unable to locate the user configuration directory".to_owned()),
+            );
+        };
+        match load_from(&path) {
+            Ok(settings) => (settings, None),
+            Err(error) => (Self::default(), Some(format!("{error:#}"))),
+        }
+    }
+
+    /// Save settings with a temporary file in the same directory.
+    pub fn save(&self) -> Result<()> {
+        let path =
+            settings_path().ok_or_else(|| anyhow!("locating user configuration directory"))?;
+        self.save_to(&path)
+    }
+
+    pub fn favourite(&self, path: &Path) -> bool {
+        self.favourites.contains(path)
+    }
+
+    pub fn toggle(&mut self, path: &Path) {
+        if !self.favourites.remove(path) {
+            self.favourites.insert(path.to_path_buf());
+        }
+    }
+
+    pub fn arrangement(&self, path: &Path) -> Option<&str> {
+        self.arrangements.get(path).map(String::as_str)
+    }
+
+    pub fn remember(&mut self, path: &Path, id: &str) {
+        self.arrangements.insert(path.to_path_buf(), id.to_owned());
+    }
+
+    pub fn default_root() -> PathBuf {
+        dirs::document_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("Riffskate Songs")
+    }
+
+    fn save_to(&self, path: &Path) -> Result<()> {
+        let parent = path
+            .parent()
+            .context("preferences path has no parent directory")?;
+        fs::create_dir_all(parent)
+            .with_context(|| format!("creating settings directory {}", parent.display()))?;
+        let mut temporary = tempfile::NamedTempFile::new_in(parent)
+            .with_context(|| format!("creating temporary settings file in {}", parent.display()))?;
+        serde_json::to_writer_pretty(temporary.as_file_mut(), self)
+            .with_context(|| format!("serializing preferences for {}", path.display()))?;
+        temporary
+            .persist(path)
+            .with_context(|| format!("saving preferences to {}", path.display()))?;
+        Ok(())
+    }
+}
+
+fn settings_path() -> Option<PathBuf> {
+    dirs::config_dir().map(|directory| directory.join("riffskate").join("preferences.json"))
+}
+
+fn load_from(path: &Path) -> Result<Preferences> {
+    let data = match fs::read(path) {
+        Ok(data) => data,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Preferences::default());
+        }
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("reading preferences from {}", path.display()));
+        }
+    };
+    serde_json::from_slice(&data)
+        .with_context(|| format!("parsing preferences from {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_uses_defaults() {
+        let directory = tempfile::tempdir().unwrap();
+        let preferences = load_from(&directory.path().join("missing.json")).unwrap();
+        assert_eq!(preferences.root, Preferences::default_root());
+    }
+
+    #[test]
+    fn round_trip_and_toggle() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings/preferences.json");
+        let song = directory.path().join("example.riff");
+        let mut preferences = Preferences {
+            root: directory.path().join("songs"),
+            ..Preferences::default()
+        };
+        preferences.toggle(&song);
+        preferences.remember(&song, "lead-1");
+        preferences.save_to(&path).unwrap();
+        let mut loaded = load_from(&path).unwrap();
+        assert_eq!(loaded.root, preferences.root);
+        assert!(loaded.favourite(&song));
+        assert_eq!(loaded.arrangement(&song), Some("lead-1"));
+        loaded.toggle(&song);
+        assert!(!loaded.favourite(&song));
+    }
+
+    #[test]
+    fn malformed_file_has_contextual_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("preferences.json");
+        fs::write(&path, "{").unwrap();
+        assert!(
+            load_from(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("parsing preferences")
+        );
+    }
+}

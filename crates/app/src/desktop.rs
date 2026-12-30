@@ -1,4 +1,4 @@
-use crate::Args;
+use crate::{Args, library::Library};
 use anyhow::{Context, Result, bail, ensure};
 use audio::Player;
 use eframe::egui::{
@@ -46,8 +46,7 @@ pub fn run(args: Args) -> Result<()> {
             let mut app = Desktop {
                 session: None,
                 loading: None,
-                folder: std::env::current_dir()?,
-                browse: false,
+                library: Library::new(),
                 error: String::new(),
                 fullscreen: args.fullscreen,
                 speed: 210.,
@@ -55,28 +54,55 @@ pub fn run(args: Args) -> Result<()> {
                 offset: args.offset_ms as f64 / 1000.,
             };
             if let Some(path) = args.song {
-                app.load(path, part, args.stem, &cc.egui_ctx)
+                app.load(
+                    path,
+                    part.map_or(Choice::Automatic, Choice::Role),
+                    args.stem,
+                    &cc.egui_ctx,
+                )
             }
             Ok(Box::new(app))
         }),
     )
     .map_err(|e| anyhow::anyhow!("starting Riffskate: {e}"))
 }
+enum Choice {
+    Role(&'static str),
+    Arrangement(String),
+    Remembered(String),
+    Automatic,
+}
+
 struct Session {
+    path: PathBuf,
     song: Song,
     player: Player,
     selected: usize,
 }
 impl Session {
-    fn open(path: PathBuf, part: Option<&str>, stems: &[String]) -> Result<Self> {
+    fn open(path: PathBuf, part: Choice, stems: &[String]) -> Result<Self> {
         let mut pkg = Package::open(&path)?;
         ensure!(
             !pkg.song.arrangements.is_empty(),
             "No guitar or bass tablature in this package"
         );
         let selected = match part {
-            None => 0,
-            Some(part) => pkg
+            Choice::Automatic => 0,
+            Choice::Remembered(id) => pkg
+                .song
+                .arrangements
+                .iter()
+                .position(|a| a.id == id)
+                .unwrap_or_default(),
+            Choice::Arrangement(id) => pkg
+                .song
+                .arrangements
+                .iter()
+                .position(|a| a.id == id)
+                .with_context(|| {
+                    format!("Arrangement {id} is no longer available. Refresh the library.")
+                })?,
+            Choice::Role(part) => pkg
                 .song
                 .arrangements
                 .iter()
@@ -102,6 +128,7 @@ impl Session {
             .collect();
         let player = Player::open(selected_stems.into_iter().map(|i| pkg.audio(i)))?;
         Ok(Self {
+            path,
             song: pkg.song,
             player,
             selected,
@@ -111,8 +138,7 @@ impl Session {
 struct Desktop {
     session: Option<Session>,
     loading: Option<Receiver<Result<Session>>>,
-    folder: PathBuf,
-    browse: bool,
+    library: Library,
     error: String,
     fullscreen: bool,
     speed: f32,
@@ -120,16 +146,18 @@ struct Desktop {
     offset: f64,
 }
 impl Desktop {
-    fn load(
-        &mut self,
-        path: PathBuf,
-        part: Option<&'static str>,
-        stems: Vec<String>,
-        ctx: &egui::Context,
-    ) {
+    fn load(&mut self, path: PathBuf, part: Choice, stems: Vec<String>, ctx: &egui::Context) {
+        let path = std::path::absolute(&path).unwrap_or(path);
+        let part = match part {
+            Choice::Automatic => self
+                .library
+                .remembered(&path)
+                .map_or(Choice::Automatic, Choice::Remembered),
+            other => other,
+        };
         self.error.clear();
         self.session = None;
-        self.browse = false;
+        self.library.back();
         let (tx, rx) = mpsc::channel();
         self.loading = Some(rx);
         let ctx = ctx.clone();
@@ -161,13 +189,15 @@ impl Desktop {
     }
     fn controls(&mut self, ctx: &egui::Context) {
         let key = |k| ctx.input(|i| i.key_pressed(k));
-        if key(Key::F) || (key(Key::Escape) && self.fullscreen) {
+        if (key(Key::F) && !ctx.egui_wants_keyboard_input())
+            || (key(Key::Escape) && self.fullscreen)
+        {
             self.fullscreen = !self.fullscreen;
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.fullscreen));
         } else if key(Key::Escape) {
             self.session = None;
             self.loading = None;
-            self.browse = false;
+            self.library.back();
             self.error.clear();
         }
         let Some(s) = &mut self.session else { return };
@@ -199,91 +229,29 @@ impl Desktop {
         }
     }
     fn welcome(&mut self, ui: &mut Ui) {
-        ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() * if self.browse { 0.06 } else { 0.29 });
-            ui.label(RichText::new("Riffskate").size(46.).color(TEXT).strong());
-            ui.label(
-                RichText::new("Drop a Feedpak, Sloppak or unpacked folder here")
-                    .size(17.)
-                    .color(SOFT),
-            );
-            ui.add_space(12.);
+        egui::Frame::new().inner_margin(PAD).show(ui, |ui| {
             if self.loading.is_some() {
-                ui.spinner();
-                ui.label("Preparing audio…");
+                ui.vertical_centered(|ui| {
+                    ui.add_space(ui.available_height() * 0.4);
+                    ui.spinner();
+                    ui.label("Preparing audio…");
+                });
                 return;
             }
             if !self.error.is_empty() {
                 ui.colored_label(Color32::LIGHT_RED, &self.error);
             }
-            if !self.browse {
-                if ui
-                    .add(
-                        egui::Button::new(RichText::new("Open song").color(BG).size(18.))
-                            .fill(ACTIVE)
-                            .min_size(vec2(165., 44.)),
-                    )
-                    .clicked()
-                {
-                    self.browse = true;
+            if let Some((path, id)) = self.library.show(ui) {
+                if let Some(id) = &id {
+                    self.library.remember(&path, id);
                 }
-                return;
+                self.load(
+                    path,
+                    id.map_or(Choice::Automatic, Choice::Arrangement),
+                    vec![],
+                    ui.ctx(),
+                );
             }
-            ui.set_max_width(580.);
-            ui.label(self.folder.display().to_string());
-            if ui.button("Parent folder").clicked() {
-                self.folder.pop();
-            }
-            let mut entries = vec![];
-            match self.folder.read_dir() {
-                Ok(iter) => {
-                    for entry in iter {
-                        match entry {
-                            Ok(e) => {
-                                let p = e.path();
-                                if p.is_dir()
-                                    || p.extension().is_some_and(|x| {
-                                        x.eq_ignore_ascii_case("feedpak")
-                                            || x.eq_ignore_ascii_case("sloppak")
-                                    })
-                                {
-                                    entries.push(p)
-                                }
-                            }
-                            Err(e) => self.error = e.to_string(),
-                        }
-                    }
-                }
-                Err(e) => self.error = e.to_string(),
-            }
-            entries.sort();
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for p in entries {
-                    let dir = p.is_dir() && !p.join("manifest.yaml").is_file();
-                    let name = p.file_name().unwrap_or_default().to_string_lossy();
-                    let label = if dir {
-                        format!("{name}/")
-                    } else {
-                        name.to_string()
-                    };
-                    if ui
-                        .selectable_label(
-                            false,
-                            RichText::new(label)
-                                .size(17.)
-                                .color(if dir { SOFT } else { ACTIVE }),
-                        )
-                        .clicked()
-                    {
-                        if dir {
-                            self.folder = p
-                        } else {
-                            self.load(p, None, vec![], ui.ctx())
-                        }
-                        break;
-                    }
-                }
-            });
         });
     }
 }
@@ -298,7 +266,7 @@ impl eframe::App for Desktop {
         if self.loading.is_none()
             && let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()))
         {
-            self.load(p, None, vec![], &ctx)
+            self.load(p, Choice::Automatic, vec![], &ctx)
         }
         ui.painter().rect_filled(ui.max_rect(), 0, BG);
         if let Some(s) = &mut self.session {
@@ -307,7 +275,15 @@ impl eframe::App for Desktop {
                 speed: self.speed,
                 inverted: self.inverted,
             };
-            practice(ui, s, view);
+            let previous = s.selected;
+            if practice(ui, s, view).clicked() {
+                self.session = None;
+                return;
+            }
+            if previous != s.selected {
+                self.library
+                    .remember(&s.path, &s.song.arrangements[s.selected].id);
+            }
             if s.player.playing() {
                 ctx.request_repaint()
             } else {
@@ -322,7 +298,7 @@ fn clock(t: f64) -> String {
     let t = t as u64;
     format!("{}:{:02}", t / 60, t % 60)
 }
-fn practice(ui: &mut Ui, s: &mut Session, v: View) {
+fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
     let r = ui.max_rect();
     let left = r.left() + PAD;
     let right = r.right() - PAD;
@@ -451,16 +427,20 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) {
         TEXT,
     );
     p.text(
-        pos2(right, y),
+        pos2(right - 118., y),
         Align2::RIGHT_CENTER,
         format!(
-            "Scroll  −/+  {:.0} px/s     Volume  {}%     F  Fullscreen",
+            "Scroll  −/+  {:.0} px/s     Volume  {}%",
             v.speed,
             player.volume()
         ),
         FontId::proportional(15.),
         SOFT,
     );
+    ui.put(
+        Rect::from_center_size(pos2(right - 48., y), vec2(96., 38.)),
+        egui::Button::new("← Library"),
+    )
 }
 
 fn seek_delta(events: &[egui::Event]) -> f64 {
@@ -508,7 +488,7 @@ mod tests {
     fn bass_playback() -> Result<()> {
         let mut session = Session::open(
             "../../docs/reference/examples/extended.feedpak".into(),
-            Some("bass"),
+            Choice::Role("bass"),
             &[],
         )?;
         assert_eq!(
