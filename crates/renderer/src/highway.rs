@@ -300,7 +300,7 @@ fn mark(tech: &Technique) -> Option<String> {
     })
 }
 
-fn description(tech: &Technique) -> String {
+pub(super) fn description(tech: &Technique) -> String {
     use Technique::*;
     match *tech {
         Slide(fret) => format!("Slide to fret {fret}"),

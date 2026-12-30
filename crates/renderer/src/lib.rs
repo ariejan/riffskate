@@ -1,8 +1,9 @@
-//! Stateless projection from absolute audio time onto a tablature staff.
+//! Stateless projection from absolute audio time onto tablature or a perspective fretboard.
 use egui::{Align2, Color32 as Color, FontId, Painter, Rect, Stroke, pos2, vec2};
 use song::{Arrangement, Note, Position, Song};
 
 mod highway;
+mod stage;
 
 pub const BG: Color = Color::from_rgb(19, 22, 26);
 pub const TEXT: Color = Color::from_rgb(244, 246, 241);

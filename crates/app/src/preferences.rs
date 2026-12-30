@@ -14,6 +14,24 @@ pub enum Role {
     Guitar,
 }
 
+/// Fret display selected for practice. Older settings files use the default.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViewMode {
+    Tab2d,
+    #[default]
+    Highway3d,
+}
+
+impl ViewMode {
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Tab2d => Self::Highway3d,
+            Self::Highway3d => Self::Tab2d,
+        }
+    }
+}
+
 impl Role {
     pub fn classify(instrument: song::Instrument, id: &str, name: &str) -> Self {
         if instrument == song::Instrument::Bass {
@@ -57,6 +75,7 @@ pub struct Preferences {
     pub root: PathBuf,
     pub role: Option<Role>,
     pub input: crate::tuner::InputSettings,
+    pub view_mode: ViewMode,
     favourites: BTreeSet<PathBuf>,
     arrangements: BTreeMap<PathBuf, String>,
 }
@@ -67,6 +86,7 @@ impl Default for Preferences {
             root: Self::default_root(),
             role: None,
             input: Default::default(),
+            view_mode: ViewMode::default(),
             favourites: BTreeSet::new(),
             arrangements: BTreeMap::new(),
         }
@@ -199,6 +219,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let preferences = load_from(&directory.path().join("missing.json")).unwrap();
         assert_eq!(preferences.root, Preferences::default_root());
+        assert_eq!(preferences.view_mode, ViewMode::Highway3d);
     }
 
     #[test]
@@ -212,6 +233,7 @@ mod tests {
             ..Preferences::default()
         };
         preferences.input.enabled = true;
+        preferences.view_mode = ViewMode::Tab2d;
         preferences.toggle(&song);
         preferences.remember(&song, "lead-1");
         preferences.save_to(&path).unwrap();
@@ -219,10 +241,24 @@ mod tests {
         assert_eq!(loaded.root, preferences.root);
         assert_eq!(loaded.role, Some(Role::Bass));
         assert!(loaded.input.enabled);
+        assert_eq!(loaded.view_mode, ViewMode::Tab2d);
         assert!(loaded.favourite(&song));
         assert_eq!(loaded.arrangement(&song), Some("lead-1"));
         loaded.toggle(&song);
         assert!(!loaded.favourite(&song));
+    }
+
+    #[test]
+    fn older_settings_default_to_3d_and_keep_other_choices() {
+        let preferences: Preferences = serde_json::from_str(
+            r#"{"root":"/songs","role":"Bass","favourites":[],"arrangements":{}}"#,
+        )
+        .unwrap();
+        assert_eq!(preferences.view_mode, ViewMode::Highway3d);
+        assert_eq!(preferences.role, Some(Role::Bass));
+        assert_eq!(preferences.root, PathBuf::from("/songs"));
+        assert_eq!(ViewMode::Highway3d.toggled(), ViewMode::Tab2d);
+        assert_eq!(ViewMode::Tab2d.toggled(), ViewMode::Highway3d);
     }
 
     #[test]

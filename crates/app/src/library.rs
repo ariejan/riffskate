@@ -1,7 +1,7 @@
 use crate::{
     browser::{Action, Browser},
     catalog::{self, Entry},
-    preferences::{Preferences, Role},
+    preferences::{Preferences, Role, ViewMode},
     preview::Preview,
 };
 use eframe::egui::{self, RichText, Ui};
@@ -66,6 +66,17 @@ impl Library {
 
     pub fn input_settings(&self) -> crate::tuner::InputSettings {
         self.prefs.input.clone()
+    }
+
+    pub fn view_mode(&self) -> ViewMode {
+        self.prefs.view_mode
+    }
+
+    pub fn set_view_mode(&mut self, mode: ViewMode) {
+        if self.prefs.view_mode != mode {
+            self.prefs.view_mode = mode;
+            self.save();
+        }
     }
 
     fn open_tuner(&mut self) {

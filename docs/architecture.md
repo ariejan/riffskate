@@ -11,6 +11,20 @@ All charts share seconds from audio zero. String indices run low to high regardl
 of display order. A chord owns its simultaneous fingerings. UI settings belong to
 the app and never change chart timestamps or playback rate.
 
+## Practice projection
+
+Both views use the same offset-adjusted position. The 3D highway projects
+world coordinates into egui shapes, drawing visible notes from far to near.
+Depth is the difference between event time and the current position divided
+by the lookahead. At depth zero the projection matches the fixed neck. The
+arrangement’s highest fret or slide target determines the neck width in frets,
+with at least twelve fretted positions plus the open string column.
+
+Sustains are clipped to the visible time window. Slides interpolate fret
+position at each clipped endpoint, so a seek into a slide shows the remaining
+path. Short attacks stay lit for 90 ms of chart time. No animation state needs
+to be reset on a seek, view change or arrangement change.
+
 ## Device clock
 
 A worker decodes enabled mono/stereo stems sequentially with Symphonia and

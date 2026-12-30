@@ -1,8 +1,9 @@
 # Riffskate
 
 An offline guitar and bass practice player for local Feedpak and Sloppak songs.
-Open a package, choose a part in the top right and press Space. Read the fret
-as it reaches the white line. The coloured line after a fret shows its sustain.
+Open a package, choose a part in the top right and press Space. Practice opens in
+**3D Highway** by default. Press **V** to switch to **2D Tab** at any time.
+Riffskate remembers the last view you chose across songs and restarts.
 
 ## Build and play
 
@@ -112,11 +113,31 @@ of the audio. The offset is session-only.
 | Home | Return to zero, retaining play or pause |
 | Up / Down | Volume in five percentage point steps |
 | + / - | Change scroll speed only |
+| V | Switch between 3D Highway and 2D Tab |
 | I | Reverse string order |
 | F | Toggle fullscreen |
 | Escape | Leave fullscreen, then close song |
 
-Click or drag the progress line to seek. Close notes on the same string can
+Click or drag the progress line to seek. Switching views keeps your position,
+arrangement and current score.
+
+### 3D Highway
+
+Read frets from left to right across the near neck. Zero means an open string.
+Match each block’s colour and height to the labelled strings. **Play when the
+block lands on its string and lights up.** Its short vertical guide touches the
+white baseline at that instant. Hold through the coloured trail and follow a
+slide across the neck. Hover a block for the full technique list.
+
+A frame groups the notes of a chord. Look to the right rail for chord names
+and mint lines marking held shapes. The left rail shows sections and measure
+numbers. The default lookahead is four seconds. Press **+** for faster travel
+and a shorter preview, or **−** to see farther ahead. Audio speed stays fixed.
+
+### 2D Tab
+
+Play each fret at the stationary white line. The coloured line after a fret
+shows its sustain. Close notes on the same string can
 stagger vertically, with a line back to the string at the exact onset. At very
 low scroll speeds, notes that run out of space appear as small onset dots.
 Hover a fret marker or dot to see its fret and all techniques.

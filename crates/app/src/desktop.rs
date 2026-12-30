@@ -1,7 +1,7 @@
 use crate::{
     Args,
     library::Library,
-    preferences::{Role, select_part},
+    preferences::{Role, ViewMode, select_part},
     tuner::{InputSettings, Tracking},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -231,6 +231,10 @@ impl Desktop {
             self.error.clear();
         }
         let Some(s) = &mut self.session else { return };
+        if key(Key::V) && !ctx.egui_wants_keyboard_input() {
+            self.library
+                .set_view_mode(self.library.view_mode().toggled());
+        }
         if key(Key::Space) {
             s.toggle()
         }
@@ -313,11 +317,13 @@ impl eframe::App for Desktop {
                 speed: self.speed,
                 inverted: self.inverted,
             };
+            let mut mode = self.library.view_mode();
             let previous = s.selected;
-            if practice(ui, s, view).clicked() {
+            if practice(ui, s, view, &mut mode).clicked() {
                 self.session = None;
                 return;
             }
+            self.library.set_view_mode(mode);
             if previous != s.selected {
                 if let Some(tracking) = &mut s.tracking {
                     tracking.change(&s.song.arrangements[s.selected], s.player.position());
@@ -339,7 +345,7 @@ fn clock(t: f64) -> String {
     let t = t as u64;
     format!("{}:{:02}", t / 60, t % 60)
 }
-fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
+fn practice(ui: &mut Ui, s: &mut Session, v: View, mode: &mut ViewMode) -> egui::Response {
     let r = ui.max_rect();
     let left = r.left() + PAD;
     let right = r.right() - PAD;
@@ -397,10 +403,15 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
     );
     p.hline(left..=right, 96., Stroke::new(1., LINE));
     let bar = r.bottom() - 88.;
+    view_controls(
+        ui,
+        Rect::from_min_max(pos2(left, 103.), pos2(right, 141.)),
+        mode,
+    );
     let top = if let Some(tracking) = &s.tracking {
         let ended = s.player.position().0 >= s.player.duration();
         let label = tracking.label(ended, s.player.playing());
-        let area = Rect::from_min_max(pos2(left, 97.), pos2(right, 135.));
+        let area = Rect::from_min_max(pos2(left, 143.), pos2(right, 181.));
         p.with_clip_rect(area).text(
             area.center(),
             Align2::CENTER_CENTER,
@@ -410,16 +421,15 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
         );
         ui.interact(area, ui.scope_id().with("performance"), Sense::hover())
             .on_hover_text(label);
-        139.
+        185.
     } else {
-        108.
+        148.
     };
-    v.paint(
-        &p,
-        Rect::from_min_max(pos2(r.left(), top), pos2(r.right(), bar - 10.)),
-        &s.song,
-        a,
-    );
+    let fret_rect = Rect::from_min_max(pos2(r.left(), top), pos2(r.right(), bar - 10.));
+    match mode {
+        ViewMode::Tab2d => v.paint(&p, fret_rect, &s.song, a),
+        ViewMode::Highway3d => v.paint_3d(&p, fret_rect, &s.song, a),
+    }
     let player = &mut s.player;
     let progress = player.position().0 / player.duration();
     let x = left + (right - left) * progress as f32;
@@ -484,14 +494,14 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
         FontId::monospace(16.),
         TEXT,
     );
+    let speed_label = match mode {
+        ViewMode::Tab2d => format!("Scroll  −/+  {:.0} px/s", v.speed),
+        ViewMode::Highway3d => format!("Lookahead  −/+  {:.1} s", v.lookahead_seconds()),
+    };
     p.text(
         pos2(right - 118., y),
         Align2::RIGHT_CENTER,
-        format!(
-            "Scroll  −/+  {:.0} px/s     Volume  {}%",
-            v.speed,
-            player.volume()
-        ),
+        format!("{speed_label}     Volume  {}%", player.volume()),
         FontId::proportional(15.),
         SOFT,
     );
@@ -499,6 +509,31 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View) -> egui::Response {
         Rect::from_center_size(pos2(right - 48., y), vec2(96., 38.)),
         crate::library::back_button,
     )
+}
+
+fn view_controls(ui: &mut Ui, rect: Rect, mode: &mut ViewMode) {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("VIEW").small().color(SOFT));
+            ui.selectable_value(mode, ViewMode::Highway3d, "3D Highway")
+                .on_hover_text("Perspective fret highway (V)");
+            ui.selectable_value(mode, ViewMode::Tab2d, "2D Tab")
+                .on_hover_text("Flat tablature view (V)");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("Keyboard help", |ui| {
+                    ui.label("V   Switch 2D / 3D view");
+                    ui.label("Space   Play / pause");
+                    ui.label("← / →   Seek 5 seconds (Shift: 30)");
+                    ui.label("Home   Restart");
+                    ui.label("↑ / ↓   Volume");
+                    ui.label("− / +   Scroll speed / lookahead");
+                    ui.label("I   Invert strings");
+                    ui.label("F   Fullscreen");
+                    ui.label("Esc   Library");
+                });
+            });
+        });
+    });
 }
 
 fn seek_delta(events: &[egui::Event]) -> f64 {
@@ -527,6 +562,57 @@ fn seek_delta(events: &[egui::Event]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_controls_select_tab_without_audio_hardware() {
+        use egui::{Event, PointerButton, RawInput};
+
+        let ctx = egui::Context::default();
+        let mut mode = ViewMode::Highway3d;
+        let mut frame = |click: Option<egui::Pos2>| {
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800., 200.))),
+                ..Default::default()
+            };
+            if let Some(pos) = click {
+                input.events.push(Event::PointerMoved(pos));
+                for pressed in [true, false] {
+                    input.events.push(Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    });
+                }
+            }
+            let mut output = ctx.run_ui(input, |ui| {
+                view_controls(
+                    ui,
+                    Rect::from_min_size(pos2(20., 20.), vec2(760., 38.)),
+                    &mut mode,
+                );
+            });
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some((
+                        t.galley.text().to_owned(),
+                        t.visual_bounding_rect().center(),
+                    )),
+                    _ => None,
+                })
+                .collect::<std::collections::HashMap<_, _>>()
+        };
+        let labels = frame(None);
+        assert!(labels.contains_key("3D Highway"));
+        assert!(labels.contains_key("2D Tab"));
+        assert!(labels.contains_key("Keyboard help"));
+        frame(Some(labels["2D Tab"]));
+        assert_eq!(mode, ViewMode::Tab2d);
+    }
+
     #[test]
     fn shift_is_evaluated_at_key_down() {
         let right = |shift| egui::Event::Key {

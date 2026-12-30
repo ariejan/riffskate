@@ -1,0 +1,393 @@
+//! A fret is a column, string height is elevation, and time is distance from the neck.
+mod gem;
+
+use egui::{
+    Align2, Color32 as Color, FontId, Painter, Pos2, Rect, Shape, Stroke, Tooltip, pos2, vec2,
+};
+use song::{Arrangement, Note, Position, Song, Technique};
+
+use crate::{ACTIVE, COLORS, SOFT, TEXT, View, highway};
+
+const PERSPECTIVE: f32 = 1.45;
+
+struct Stage<'a> {
+    view: &'a View,
+    neck: Rect,
+    columns: usize,
+    strings: usize,
+    horizon: f32,
+}
+
+impl View {
+    pub fn lookahead_seconds(&self) -> f32 {
+        840. / self.speed
+    }
+    pub fn paint_3d(&self, p: &Painter, r: Rect, song: &Song, a: &Arrangement) {
+        let labels = a.tuning.labels(a.instrument);
+        if r.width() < 160. || r.height() < 110. || labels.is_empty() {
+            return;
+        }
+        let p = p.with_clip_rect(r);
+        let stage = Stage::new(self, r, a, labels.len());
+        stage.road(&p);
+        stage.neck(&p, &labels);
+        stage.timeline(&p, song);
+        stage.cues(&p, a);
+        stage.notes(&p, a);
+    }
+}
+
+fn notes(a: &Arrangement) -> impl Iterator<Item = &Note> {
+    a.notes
+        .iter()
+        .chain(a.chords.iter().flat_map(|chord| &chord.notes))
+}
+
+fn destination(note: &Note) -> u8 {
+    note.techniques
+        .iter()
+        .find_map(|t| match t {
+            Technique::Slide(f) | Technique::UnpitchedSlide(f) => u8::try_from(*f).ok(),
+            _ => None,
+        })
+        .unwrap_or(note.fret)
+}
+
+impl<'a> Stage<'a> {
+    fn new(view: &'a View, r: Rect, a: &Arrangement, strings: usize) -> Self {
+        // Keep the neck fixed through rests and seeks, including slides to otherwise unused frets.
+        let highest = notes(a)
+            .map(|n| n.fret.max(destination(n)))
+            .max()
+            .unwrap_or(0);
+        let columns = usize::from(highest.max(12)) + 1;
+        let width = r.width() - 2. * (r.width() * 0.06).clamp(34., 80.);
+        let height = (r.height() * 0.34).min(strings as f32 * 38.);
+        let bottom = r.bottom() - 32.;
+        let neck = Rect::from_center_size(
+            pos2(r.center().x, bottom - height / 2.),
+            vec2(width, height),
+        );
+        // At the far plane even the highest string clears the top edge.
+        let horizon = r.top() + 32. - (neck.top() - r.top() - 32.) / PERSPECTIVE;
+        Self {
+            view,
+            neck,
+            columns,
+            strings,
+            horizon,
+        }
+    }
+
+    fn depth(&self, at: Position) -> f32 {
+        (at.0 - self.view.now.0) as f32 / self.view.lookahead_seconds()
+    }
+
+    fn scale(z: f32) -> f32 {
+        1. / (1. + PERSPECTIVE * z)
+    }
+
+    fn project(&self, column: f32, elevation: f32, z: f32) -> Pos2 {
+        let scale = Self::scale(z);
+        pos2(
+            self.neck.center().x + (column / self.columns as f32 - 0.5) * self.neck.width() * scale,
+            self.horizon + (self.neck.bottom() - elevation - self.horizon) * scale,
+        )
+    }
+
+    fn elevation(&self, string: usize) -> f32 {
+        let lane = self.view.lane(string, self.strings);
+        self.neck.height() * (1. - (lane as f32 + 0.5) / self.strings as f32)
+    }
+
+    fn road(&self, p: &Painter) {
+        let floor = |x, z| self.project(x, 0., z);
+        for col in 0..self.columns {
+            let x = col as f32;
+            let fill = match col {
+                0 => Color::from_rgb(32, 54, 59),
+                3 | 5 | 7 | 9 | 12 | 15 | 17 | 19 | 21 | 24 => Color::from_rgb(40, 49, 60),
+                _ => Color::from_rgb(31, 38, 47),
+            };
+            p.add(Shape::convex_polygon(
+                vec![
+                    floor(x, 0.),
+                    floor(x, 1.),
+                    floor(x + 1., 1.),
+                    floor(x + 1., 0.),
+                ],
+                fill,
+                Stroke::NONE,
+            ));
+        }
+        // The two elevated rails carry the measure and chord cues at string height.
+        for x in [0., self.columns as f32] {
+            let rail = |z| self.project(x, self.neck.height(), z);
+            p.add(Shape::convex_polygon(
+                vec![floor(x, 0.), rail(0.), rail(1.), floor(x, 1.)],
+                Color::from_rgba_unmultiplied(91, 164, 170, 14),
+                Stroke::NONE,
+            ));
+            p.line_segment(
+                [rail(0.), rail(1.)],
+                Stroke::new(1.5, Color::from_white_alpha(66)),
+            );
+        }
+        for col in 0..=self.columns {
+            let outer = col == 0 || col == self.columns;
+            let x = col as f32;
+            let stroke = if outer {
+                Stroke::new(2., ACTIVE.gamma_multiply(0.65))
+            } else {
+                Stroke::new(1., Color::from_white_alpha(32))
+            };
+            p.line_segment([floor(x, 1.), floor(x, 0.)], stroke);
+        }
+    }
+
+    fn timeline(&self, p: &Painter, song: &Song) {
+        let edge = self.columns as f32;
+        let floor = |x, z| self.project(x, 0., z);
+        for beat in &song.beats {
+            let z = self.depth(beat.at);
+            if !(0. ..=1.).contains(&z) {
+                continue;
+            }
+            let left = floor(0., z);
+            let stroke = if let Some(number) = beat.measure {
+                p.text(
+                    self.project(0., self.neck.height(), z) - vec2(9., 0.),
+                    Align2::RIGHT_CENTER,
+                    number,
+                    FontId::monospace(13.),
+                    SOFT,
+                );
+                Stroke::new(1.6, Color::from_white_alpha(74))
+            } else {
+                Stroke::new(1., Color::from_white_alpha(32))
+            };
+            p.line_segment([left, floor(edge, z)], stroke);
+        }
+        for section in &song.sections {
+            let z = self.depth(section.at);
+            if !(0. ..=1.).contains(&z) {
+                continue;
+            }
+            let left = floor(0., z);
+            p.line_segment([left, floor(edge, z)], Stroke::new(1.5, ACTIVE));
+            p.text(
+                self.project(0., self.neck.height(), z) - vec2(9., 10.),
+                Align2::RIGHT_BOTTOM,
+                &section.name,
+                FontId::proportional(14.),
+                ACTIVE,
+            );
+        }
+    }
+
+    fn neck(&self, p: &Painter, labels: &[&str]) {
+        let r = self.neck;
+        p.rect_filled(r, 0, Color::from_black_alpha(112));
+        let spacing = r.width() / self.columns as f32;
+        for col in 0..self.columns {
+            let x = r.left() + spacing * col as f32;
+            let nut = col == 1;
+            p.vline(
+                x,
+                r.y_range(),
+                Stroke::new(
+                    if nut { 3. } else { 1. },
+                    Color::from_white_alpha(if nut { 150 } else { 56 }),
+                ),
+            );
+            let center = pos2(x + spacing / 2., r.bottom() + 16.);
+            if matches!(col % 12, 3 | 5 | 7 | 9) {
+                p.circle_filled(
+                    pos2(center.x, r.center().y),
+                    3.,
+                    Color::from_white_alpha(96),
+                );
+            } else if col > 0 && col % 12 == 0 {
+                for offset in [-5., 5.] {
+                    p.circle_filled(
+                        pos2(center.x + offset, r.center().y),
+                        3.,
+                        Color::from_white_alpha(96),
+                    );
+                }
+            }
+            if spacing >= 18. || col % 3 == 0 {
+                p.text(
+                    center,
+                    Align2::CENTER_CENTER,
+                    col,
+                    FontId::monospace(15.),
+                    if col == 0 { ACTIVE } else { TEXT },
+                );
+            }
+        }
+        p.hline(r.x_range(), r.bottom(), Stroke::new(2., TEXT));
+        for (i, label) in labels.iter().enumerate() {
+            let y = self.project(0., self.elevation(i), 0.).y;
+            let color = COLORS[i];
+            p.hline(
+                r.x_range(),
+                y,
+                Stroke::new(4., Color::from_black_alpha(145)),
+            );
+            p.hline(
+                r.x_range(),
+                y,
+                Stroke::new(1.8 - i as f32 * 0.12, color.gamma_multiply(0.8)),
+            );
+            for (x, align) in [
+                (r.left() - 9., Align2::RIGHT_CENTER),
+                (r.right() + 9., Align2::LEFT_CENTER),
+            ] {
+                p.text(
+                    pos2(x, y),
+                    align,
+                    label,
+                    FontId::monospace((r.height() / self.strings as f32 * 0.72).clamp(9., 18.)),
+                    color,
+                );
+            }
+        }
+    }
+
+    fn cues(&self, p: &Painter, a: &Arrangement) {
+        let right = |z| self.project(self.columns as f32, self.neck.height(), z);
+        let name = |z, text: &str| {
+            p.text(
+                right(z) + vec2(7., 0.),
+                Align2::LEFT_CENTER,
+                text,
+                FontId::proportional(17.),
+                TEXT,
+            );
+        };
+        for shape in &a.handshapes {
+            let start = self.depth(shape.start).max(0.);
+            let end = self.depth(shape.end).min(1.);
+            if start < end {
+                p.line_segment([right(start), right(end)], Stroke::new(3., ACTIVE));
+                name(start, &shape.name);
+            }
+        }
+        for chord in &a.chords {
+            let z = self.depth(chord.at);
+            if !(0. ..=1.).contains(&z) {
+                continue;
+            }
+            if let Some(label) = &chord.name
+                && !a
+                    .handshapes
+                    .iter()
+                    .any(|s| s.start <= chord.at && chord.at < s.end && s.name == *label)
+            {
+                name(z, label);
+            }
+            let mut cols = chord.notes.iter().map(|n| n.fret);
+            if let Some(first) = cols.next() {
+                let (lo, hi) = cols.fold((first, first), |(lo, hi), f| (lo.min(f), hi.max(f)));
+                let corner = |x, h| self.project(x, h, z);
+                let (l, r, h) = (f32::from(lo), f32::from(hi) + 1., self.neck.height());
+                p.line_segment(
+                    [corner(r, h), right(z)],
+                    Stroke::new(1., Color::from_white_alpha(60)),
+                );
+                p.add(Shape::closed_line(
+                    vec![corner(l, 0.), corner(l, h), corner(r, h), corner(r, 0.)],
+                    Stroke::new(1.5, Color::from_white_alpha(135)),
+                ));
+            }
+        }
+    }
+
+    fn notes(&self, p: &Painter, a: &Arrangement) {
+        let mut visible: Vec<_> = notes(a)
+            .filter_map(|n| {
+                let start = self.depth(n.at);
+                let end = self.depth(Position(n.at.0 + n.sustain.as_secs_f64()));
+                let string = usize::from(n.string.0);
+                // Give short attacks a brief flash at the neck even between display frames.
+                (string < self.strings
+                    && start <= 1.
+                    && (end > 0. || self.view.now.0 - n.at.0 < 0.09))
+                    .then_some((n, start, end, string))
+            })
+            .collect();
+        visible.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let height = (self.neck.height() / self.strings as f32 * 0.76)
+            .min(self.neck.width() / self.columns as f32 * 0.56)
+            .clamp(9., 28.);
+        let pointer = p
+            .ctx()
+            .pointer_hover_pos()
+            .filter(|at| p.clip_rect().contains(*at));
+        let mut hover = None;
+        for (note, start, end, string) in visible {
+            let z = start.max(0.);
+            let active = start <= 0.;
+            let color = COLORS[string];
+            let h = self.elevation(string);
+            let x = f32::from(note.fret) + 0.5;
+            let col = |depth: f32| {
+                let fraction = if end > start {
+                    ((depth - start) / (end - start)).clamp(0., 1.)
+                } else {
+                    0.
+                };
+                x + (f32::from(destination(note)) - f32::from(note.fret)) * fraction
+            };
+            let size = |depth| (height * Self::scale(depth)).max(9.);
+            let center = self.project(col(z), h, z);
+            let base = self.project(col(z), 0., z);
+            if active {
+                let half = self.neck.width() / self.columns as f32 * 0.48;
+                p.rect_filled(
+                    Rect::from_min_max(
+                        pos2(center.x - half, self.neck.top()),
+                        pos2(center.x + half, self.neck.bottom()),
+                    ),
+                    2.,
+                    color.gamma_multiply(0.13),
+                );
+                p.hline(self.neck.x_range(), center.y, Stroke::new(2.5, color));
+            }
+            p.line_segment([center, base], Stroke::new(1., color.gamma_multiply(0.52)));
+            let foot = vec2(size(z) * 0.63, 0.);
+            p.line_segment([base - foot, base + foot], Stroke::new(2.5, color));
+            if end > z {
+                let far = end.min(1.);
+                let tip = self.project(col(far), h, far);
+                let width = vec2(size(z) * 0.23, 0.);
+                let taper = vec2(size(far) * 0.23, 0.);
+                p.add(Shape::convex_polygon(
+                    vec![center - width, tip - taper, tip + taper, center + width],
+                    color.gamma_multiply(0.63),
+                    Stroke::NONE,
+                ));
+                p.line_segment([center, tip], Stroke::new(1.5, color));
+            }
+            let rect = gem::paint(p, center, size(z), color, note, active);
+            if pointer.is_some_and(|at| rect.contains(at)) {
+                hover = Some((rect, note));
+            }
+        }
+        if let Some((rect, note)) = hover {
+            Tooltip::always_open(
+                p.ctx().clone(),
+                p.layer_id(),
+                egui::Id::unique("stage-note"),
+                rect,
+            )
+            .show(|ui| {
+                ui.label(format!("Fret {}", note.fret));
+                for technique in &note.techniques {
+                    ui.label(highway::description(technique));
+                }
+            });
+        }
+    }
+}

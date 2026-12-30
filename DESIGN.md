@@ -1,7 +1,14 @@
 # Practice view
 
-The brief specifies dark charcoal, horizontal scrolling tablature and a stationary
-playhead at 20%. The staff fills the window between the song header and transport.
+Practice defaults to a perspective highway. Keep frets fixed across the neck,
+strings stacked vertically and time along the road. Project the blocks, their
+sustain ribbons and beat lines together. Give each attack a foot on the road
+so a player can distinguish the moment of arrival from a block crossing a
+different string. The near neck carries pitch names at both ends and a
+numbered fret scale below the strings.
+
+The alternate horizontal tablature view has a stationary playhead at 20%.
+Both views fill the space between the practice controls and transport.
 Use mint for active controls and progress, ivory for the timing line, and a distinct
 hue per string. Duplicate colour cues with pitch labels and vertical position.
 Monospaced frets and times keep digits aligned. Keep titles proportional.

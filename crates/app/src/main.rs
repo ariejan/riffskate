@@ -199,3 +199,118 @@ fn synthetic_audio_scores_an_imported_note_and_chord() {
     assert_eq!((score.hits(), score.judged(), score.streak()), (2, 7, 1));
     assert_eq!(format!("{:.1}", score.percent()), "28.6");
 }
+
+#[cfg(test)]
+mod highway_tests {
+    use super::*;
+    use eframe::egui::{self, Pos2, Rect, vec2};
+
+    fn frame(
+        song: &song::Song,
+        part: usize,
+        seconds: f64,
+        inverted: bool,
+        speed: f32,
+    ) -> Vec<(String, Pos2)> {
+        let ctx = egui::Context::default();
+        let mut frame = ctx.run_ui(Default::default(), |ui| {
+            let view = renderer::View {
+                now: song::Position(seconds),
+                speed,
+                inverted,
+            };
+            view.paint_3d(
+                ui.painter(),
+                Rect::from_min_size(Pos2::ZERO, vec2(1000., 500.)),
+                song,
+                &song.arrangements[part],
+            );
+        });
+        frame.textures_delta.clear();
+        frame
+            .shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => {
+                    Some((t.galley.text().to_owned(), t.pos + t.galley.size() * 0.5))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn fixture() -> song::Song {
+        Package::open(std::path::Path::new(
+            "../../docs/reference/examples/extended.feedpak",
+        ))
+        .unwrap()
+        .song
+    }
+
+    #[test]
+    fn bass_approaches_the_correct_string_and_rewinds() {
+        let song = fixture();
+        let bass = song
+            .arrangements
+            .iter()
+            .position(|a| a.instrument == song::Instrument::Bass)
+            .unwrap();
+        let head = |t, inverted, speed| {
+            frame(&song, bass, t, inverted, speed)
+                .into_iter()
+                .find_map(|(label, p)| (label == "3" && p.y < 468.).then_some(p))
+        };
+        let early = head(0., false, 210.).unwrap();
+        let hit = head(0.5, false, 210.).unwrap();
+        assert!(early.y < hit.y && early.x > hit.x);
+        assert!(hit.y > 440.);
+        let inverted = head(0.5, true, 210.).unwrap();
+        assert!((hit.y - inverted.y - 3. * 38.).abs() < 1.);
+        assert!(head(0., false, 420.).unwrap().y < early.y);
+        assert_eq!(head(0.8, false, 210.), Some(hit));
+        assert_eq!(head(1.1, false, 210.), None);
+        assert_eq!(head(0., false, 210.), Some(early));
+    }
+
+    #[test]
+    fn slides_interpolate_on_seek_and_chords_keep_their_shape() {
+        let mut song = fixture();
+        let note = &mut song.arrangements[0].notes[0];
+        note.fret = 7;
+        note.techniques = vec![song::Technique::Slide(15)];
+        let slide = |t| {
+            frame(&song, 0, t, false, 210.)
+                .into_iter()
+                .find(|(label, p)| label == "7" && p.y < 468.)
+                .unwrap()
+                .1
+        };
+        let start = slide(0.5);
+        let middle = slide(0.625);
+        assert!((middle.x - start.x - 220.).abs() < 1.);
+        assert_eq!(start.y, middle.y);
+        let chord = frame(&song, 0, 2.5, false, 210.);
+        assert_eq!(
+            chord
+                .iter()
+                .filter(|(label, p)| label == "2" && p.y > 300. && p.y < 468.)
+                .count(),
+            2
+        );
+        assert!(
+            chord
+                .iter()
+                .any(|(label, p)| label == "0" && p.y > 300. && p.y < 468.)
+        );
+        assert!(
+            frame(&song, 0, 3.2, false, 210.)
+                .iter()
+                .any(|(label, _)| label == "Em")
+        );
+        assert!(
+            !frame(&song, 0, 3.5, false, 210.)
+                .iter()
+                .any(|(label, _)| label == "Em")
+        );
+    }
+}
