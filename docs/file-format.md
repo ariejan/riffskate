@@ -7,6 +7,8 @@ including absent version as 1.0.0. Both extensions and directories use manifest.
 JSONC allows comments only. The first fretted chart supplies beats and sections
 unless the manifest names a v1 song timeline. Notes use zero-based low-to-high
 strings and seconds. Chord children inherit the chord time.
+Chord names come from the referenced template's `displayName`, falling back
+to `name`. Named handshape spans use the same template lookup.
 
 Manifest tuning, cents and capo win over chart fields. Instrument type wins over
 bass name/id and short tuning heuristics. For legacy packages and bass parts
@@ -19,7 +21,8 @@ Stem codec overrides suffix. Default flags accept YAML booleans and on/off,
 yes/no, true/false strings. Absent flags are off. Enabled parts suppress full.
 The app reads without extraction or rewriting. Fretted bend tails use the peak
 `bn` and intent `bt`. Timestamped bend curves `bnv` stay in the source package,
-along with difficulty levels, template details, lyrics and rigs. Riffskate also
+along with difficulty levels, voicing and fingering details, song-level harmony,
+lyrics and rigs. Riffskate also
 accepts an optional boolean `ghost` on fretted notes and chord members as a
 local extension. It defaults to false. The string and fret-hand mute flags
 continue to indicate muted notes independently.

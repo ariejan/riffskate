@@ -215,11 +215,21 @@ fn arrangement(e: Entry, c: &mut Chart, legacy: bool) -> Result<Arrangement> {
         chords.push(Chord {
             at: Position(g.t),
             template: g.id,
+            name: g
+                .id
+                .and_then(|id| template_name(&c.templates, id))
+                .map(str::to_owned),
             notes,
         });
     }
+    let mut handshapes: Vec<_> = c
+        .handshapes
+        .drain(..)
+        .filter_map(|span| span.named(&c.templates))
+        .collect();
     notes.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
     chords.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    handshapes.sort_by(|a, b| a.start.0.total_cmp(&b.start.0));
     Ok(Arrangement {
         id: e.id,
         name,
@@ -235,6 +245,7 @@ fn arrangement(e: Entry, c: &mut Chart, legacy: bool) -> Result<Arrangement> {
         },
         notes,
         chords,
+        handshapes,
     })
 }
 

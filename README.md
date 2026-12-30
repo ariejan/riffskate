@@ -55,6 +55,9 @@ stagger vertically, with a line back to the string at the exact onset. At very
 low scroll speeds, notes that run out of space appear as small onset dots.
 Hover a fret marker or dot to see its fret and all techniques.
 
+Named chords appear above the strings at their onset. A line under the chord
+name shows when the chart marks a held shape, including under arpeggiated notes.
+
 Accents have a white outline, ghost frets are in parentheses, and muted notes
 use ×. Pitched slides have solid sloping tails and unpitched slides have
 dashed ones. The slide label gives the destination fret. Bend tails show the

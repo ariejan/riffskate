@@ -116,3 +116,44 @@ fn paints_frets_without_a_device() {
     assert!((first[0] - second[0] - 100.).abs() < 1.);
     assert_eq!(render(0.), first);
 }
+
+#[cfg(test)]
+#[test]
+fn paints_chord_names_when_seeking_into_a_handshape() {
+    use eframe::egui;
+    let ctx = egui::Context::default();
+    let mut song = Package::open(std::path::Path::new(
+        "../../docs/reference/examples/extended.feedpak",
+    ))
+    .unwrap()
+    .song;
+    let render = |song: &song::Song, seconds| {
+        let mut frame = ctx.run_ui(Default::default(), |ui| {
+            renderer::View {
+                now: song::Position(seconds),
+                speed: 200.,
+                inverted: false,
+            }
+            .paint(
+                ui.painter(),
+                egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000., 600.)),
+                song,
+                &song.arrangements[0],
+            );
+        });
+        frame.textures_delta.clear();
+        frame
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Em" => Some(t.pos.x),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(render(&song, 2.5), [204.]);
+    assert_eq!(render(&song, 3.3), [72.]);
+    assert!(render(&song, 5.).is_empty());
+    song.arrangements[0].handshapes.clear();
+    assert_eq!(render(&song, 2.5), [204.]);
+}

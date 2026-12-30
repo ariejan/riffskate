@@ -371,8 +371,10 @@ mod tests {
             chords: vec![Chord {
                 at: second.at,
                 template: None,
+                name: None,
                 notes: vec![second, other_string],
             }],
+            handshapes: vec![],
         };
         let song = Song {
             metadata: Metadata {

@@ -45,6 +45,8 @@ pub struct Chart {
     pub cents: Option<f32>,
     pub notes: Vec<Hit>,
     pub chords: Vec<Group>,
+    pub templates: Vec<Template>,
+    pub handshapes: Vec<ShapeSpan>,
     pub beats: Vec<Pulse>,
     pub sections: Vec<Part>,
     pub version: Option<u32>,
@@ -87,6 +89,39 @@ pub struct Group {
     pub t: f64,
     pub id: Option<i32>,
     pub notes: Vec<Hit>,
+}
+#[derive(Deserialize)]
+pub struct Template {
+    name: Option<String>,
+    #[serde(rename = "displayName")]
+    display_name: Option<String>,
+}
+
+pub fn template_name(templates: &[Template], id: i32) -> Option<&str> {
+    let template = templates.get(usize::try_from(id).ok()?)?;
+    [template.display_name.as_deref(), template.name.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|name| !name.is_empty())
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ShapeSpan {
+    chord_id: i32,
+    start_time: f64,
+    end_time: f64,
+}
+impl ShapeSpan {
+    pub fn named(self, templates: &[Template]) -> Option<HandShape> {
+        let name = template_name(templates, self.chord_id)?;
+        (self.start_time < self.end_time).then(|| HandShape {
+            start: Position(self.start_time),
+            end: Position(self.end_time),
+            name: name.to_owned(),
+        })
+    }
 }
 #[derive(Deserialize)]
 pub struct Hit {
@@ -189,6 +224,20 @@ impl Hit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_chord_template_display_name() {
+        let chart: Chart = serde_json::from_str(
+            r#"{"templates":[{"name":"C","displayName":"C/G"},{"name":"Dm","displayName":" "},{}]}"#,
+        )
+        .unwrap();
+        let name = |id| template_name(&chart.templates, id);
+        assert_eq!(name(0), Some("C/G"));
+        assert_eq!(name(1), Some("Dm"));
+        for id in [-1, 2, 3] {
+            assert_eq!(name(id), None);
+        }
+    }
 
     #[test]
     fn reads_ghost_and_bend_intent_on_fretted_hits() {

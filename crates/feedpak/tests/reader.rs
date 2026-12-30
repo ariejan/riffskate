@@ -22,6 +22,10 @@ fn examples() {
     let chord = &extended.arrangements[0].chords[0];
     assert_eq!(chord.notes.len(), 3);
     assert_eq!(chord.notes[0].at, chord.at);
+    assert_eq!(chord.name.as_deref(), Some("Em"));
+    let shape = &extended.arrangements[0].handshapes[0];
+    assert_eq!(shape.name, "Em");
+    assert_eq!((shape.start, shape.end), (Position(2.5), Position(3.5)));
     assert!(!extended.beats.is_empty());
     assert_eq!(extended.arrangements[1].instrument, Instrument::Bass);
 }

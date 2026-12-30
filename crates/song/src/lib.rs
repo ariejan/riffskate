@@ -42,6 +42,7 @@ pub struct Arrangement {
     pub tuning: Tuning,
     pub notes: Vec<Note>,
     pub chords: Vec<Chord>,
+    pub handshapes: Vec<HandShape>,
 }
 impl Arrangement {
     pub fn count(&self) -> usize {
@@ -96,7 +97,14 @@ pub struct Note {
 pub struct Chord {
     pub at: Position,
     pub template: Option<i32>,
+    pub name: Option<String>,
     pub notes: Vec<Note>,
+}
+#[derive(Debug)]
+pub struct HandShape {
+    pub start: Position,
+    pub end: Position,
+    pub name: String,
 }
 #[derive(Debug, PartialEq)]
 pub enum Technique {

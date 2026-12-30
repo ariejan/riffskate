@@ -40,7 +40,12 @@ impl View {
     pub fn paint(&self, p: &Painter, r: Rect, song: &Song, a: &Arrangement) {
         let labels = a.tuning.labels(a.instrument);
         let count = labels.len();
-        let staff = r.shrink2(vec2(0., 38.));
+        let mut staff = r.shrink2(vec2(0., 38.));
+        let chord_top = staff.top() - 6.;
+        let has_chords = !a.handshapes.is_empty() || a.chords.iter().any(|c| c.name.is_some());
+        if has_chords {
+            staff.min.y += 22.;
+        }
         let step = staff.height() / count as f32;
         if count == 0 || step <= 0. {
             return;
@@ -81,7 +86,10 @@ impl View {
                 FontId::proportional(17.),
                 ACTIVE,
             );
-            tab.vline(x, r.top() + 10.0..=staff.top(), Stroke::new(2., ACTIVE));
+            tab.vline(x, r.top() + 10.0..=chord_top, Stroke::new(2., ACTIVE));
+        }
+        if has_chords {
+            self.paint_chords(&tab, r, a, chord_top, staff.top() - 6.);
         }
         for (i, label) in labels.iter().enumerate() {
             let color = COLORS[i];
@@ -132,6 +140,58 @@ impl View {
                 pos2(bounds.right(), y(i) + step * 0.5),
             );
             highway::paint(&tab, lane, play, COLORS[i], hits);
+        }
+    }
+
+    fn paint_chords(&self, p: &Painter, r: Rect, a: &Arrangement, top: f32, rail: f32) {
+        let clip = p.clip_rect();
+        let bounds = clip.left()..=clip.right();
+        let spans: Vec<_> = a
+            .handshapes
+            .iter()
+            .filter_map(|shape| {
+                let left = self.x(r, shape.start.0);
+                let right = self.x(r, shape.end.0);
+                (left <= clip.right() && right > clip.left()).then_some((shape, left, right))
+            })
+            .collect();
+        let mut cues: Vec<_> = spans
+            .iter()
+            .map(|(shape, left, right)| {
+                (
+                    left.max(clip.left()),
+                    Some(right.min(clip.right())),
+                    shape.name.as_str(),
+                )
+            })
+            .collect();
+        cues.extend(a.chords.iter().filter_map(|chord| {
+            let name = chord.name.as_deref()?;
+            let x = self.x(r, chord.at.0);
+            if !bounds.contains(&x) {
+                return None;
+            }
+            let covered = spans.iter().any(|(shape, _, _)| {
+                shape.name == name && shape.start <= chord.at && chord.at < shape.end
+            });
+            (!covered).then_some((x, None, name))
+        }));
+        cues.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let mut label_end = clip.left();
+        for (x, end, name) in cues {
+            let stroke = Stroke::new(1.5, SOFT);
+            if let Some(end) = end {
+                p.hline(x..=end, rail, stroke);
+            }
+            p.vline(x, rail - 4. ..=rail, stroke);
+            let label = p.layout_no_wrap(name.into(), FontId::proportional(14.), TEXT);
+            let left = x + 4.;
+            let right = left + label.size().x;
+            if left >= label_end && right <= clip.right() {
+                p.galley(pos2(left, top), label, TEXT);
+                label_end = right + 5.;
+            }
         }
     }
 }
