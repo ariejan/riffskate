@@ -35,6 +35,10 @@ advances notation only. No UI frame duration enters transport math.
 
 ## Live instrument input
 
+The library allocates the tuner on the heap when opened and drops it on
+leaving the page. This keeps the page enum small across audio backends,
+including Windows where the tuner holds a larger stream handle.
+
 The CPAL capture callback publishes one channel into a preallocated atomic ring.
 The UI copies the newest 100 ms of samples and rejects stale or overwritten
 windows. Detection runs outside the audio callbacks. The tuner estimates a

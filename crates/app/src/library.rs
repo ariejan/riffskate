@@ -18,7 +18,7 @@ enum Page {
     #[default]
     Songs,
     Settings,
-    Tuner(crate::tuner::Tuner),
+    Tuner(Box<crate::tuner::Tuner>),
     Arrangement {
         song: usize,
         part: usize,
@@ -72,7 +72,7 @@ impl Library {
         self.stop_preview();
         let mut tuner = crate::tuner::Tuner::default();
         tuner.refresh();
-        self.page = Page::Tuner(tuner);
+        self.page = Page::Tuner(Box::new(tuner));
     }
 
     pub fn preferred_role(&self) -> Option<Role> {
