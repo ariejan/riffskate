@@ -98,6 +98,7 @@ pub struct Hit {
     sl: Option<i16>,
     slu: Option<i16>,
     bn: Option<f32>,
+    bt: Option<u8>,
     #[serde(default)]
     ho: bool,
     #[serde(default)]
@@ -116,6 +117,8 @@ pub struct Hit {
     tr: bool,
     #[serde(default)]
     ac: bool,
+    #[serde(default)]
+    ghost: bool,
     #[serde(default)]
     tp: bool,
     #[serde(default)]
@@ -146,6 +149,7 @@ impl Hit {
             (self.vb, Vibrato),
             (self.tr, Tremolo),
             (self.ac, Accent),
+            (self.ghost, Ghost),
             (self.tp, Tap),
             (self.ln, Link),
             (self.fhm, HandMute),
@@ -163,7 +167,14 @@ impl Hit {
             techniques.push(UnpitchedSlide(f))
         }
         if let Some(b) = self.bn.filter(|x| *x != 0.) {
-            techniques.push(Bend(b))
+            let kind = match self.bt {
+                Some(1) => BendKind::Release,
+                Some(2) => BendKind::PreBend,
+                Some(3) => BendKind::PreBendRelease,
+                Some(4) => BendKind::RoundTrip,
+                _ => BendKind::Up,
+            };
+            techniques.push(Bend { peak: b, kind });
         }
         Ok(Note {
             at: Position(chord.or(self.t).context("missing note time t")?),
@@ -172,5 +183,40 @@ impl Hit {
             sustain: Duration::try_from_secs_f64(self.sus)?,
             techniques,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_ghost_and_bend_intent_on_fretted_hits() {
+        let hit: Hit =
+            serde_json::from_str(r#"{"s":2,"f":10,"ghost":true,"bn":1.5,"bt":4}"#).unwrap();
+        let note = hit.note(Some(4.), 6).unwrap();
+        assert_eq!(note.at, Position(4.));
+        assert_eq!(
+            note.techniques,
+            [
+                Technique::Ghost,
+                Technique::Bend {
+                    peak: 1.5,
+                    kind: BendKind::RoundTrip
+                },
+            ]
+        );
+
+        let hit: Hit = serde_json::from_str(r#"{"s":2,"f":10,"t":4,"mt":true,"bn":2}"#).unwrap();
+        assert_eq!(
+            hit.note(None, 6).unwrap().techniques,
+            [
+                Technique::Mute,
+                Technique::Bend {
+                    peak: 2.,
+                    kind: BendKind::Up
+                }
+            ]
+        );
     }
 }

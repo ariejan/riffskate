@@ -17,8 +17,12 @@ six-string bass, low F# added for eight-string guitar. Raw offsets remain inspec
 
 Stem codec overrides suffix. Default flags accept YAML booleans and on/off,
 yes/no, true/false strings. Absent flags are off. Enabled parts suppress full.
-The app reads without extraction or rewriting. Other data (including difficulty
-levels, template details, bend curves, lyrics and rigs) stays in the source package.
+The app reads without extraction or rewriting. Fretted bend tails use the peak
+`bn` and intent `bt`. Timestamped bend curves `bnv` stay in the source package,
+along with difficulty levels, template details, lyrics and rigs. Riffskate also
+accepts an optional boolean `ghost` on fretted notes and chord members as a
+local extension. It defaults to false. The string and fret-hand mute flags
+continue to indicate muted notes independently.
 This is a playback subset, not a schema validator.
 
 Limits include classic ZIP up to 512 MiB, 4096 entries, 1 MiB index, 256 KiB manifest,

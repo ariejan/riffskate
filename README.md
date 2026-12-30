@@ -50,10 +50,19 @@ of the audio. The offset is session-only.
 | F | Toggle fullscreen |
 | Escape | Leave fullscreen, then close song |
 
-Click or drag the progress line to seek. Technique marks include H and P for
-hammer-on and pull-off, b for bend in semitones, / for slide destination, PM for
-palm mute, NH and PH for harmonics, ~ for vibrato, T for tap and S for slap.
-Use faster scrolling to separate closely spaced fret numbers.
+Click or drag the progress line to seek. Close notes on the same string can
+stagger vertically, with a line back to the string at the exact onset. At very
+low scroll speeds, notes that run out of space appear as small onset dots.
+Hover a fret marker or dot to see its fret and all techniques.
+
+Accents have a white outline, ghost frets are in parentheses, and muted notes
+use ×. Pitched slides have solid sloping tails and unpitched slides have
+dashed ones. The slide label gives the destination fret. Bend tails show the
+bend direction, and the label gives the peak in semitones. Other marks include
+H and P for hammer-on and pull-off, PM for palm mute, NH and PH for harmonics,
+~ for vibrato, tr for tremolo, T for tap, → for link to next, pop for pop and
+S for slap. Technique labels appear wherever there is room above the string.
+Use + to spread out dense passages.
 
 ## Verification
 

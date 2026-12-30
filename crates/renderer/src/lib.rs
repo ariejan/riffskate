@@ -1,6 +1,8 @@
 //! Stateless projection from absolute audio time onto a tablature staff.
 use egui::{Align2, Color32 as Color, FontId, Painter, Rect, Stroke, pos2, vec2};
-use song::{Arrangement, Note, Position, Song, Technique};
+use song::{Arrangement, Note, Position, Song};
+
+mod highway;
 
 pub const BG: Color = Color::from_rgb(19, 22, 26);
 pub const TEXT: Color = Color::from_rgb(244, 246, 241);
@@ -32,14 +34,17 @@ impl View {
         if self.inverted { i } else { n - 1 - i }
     }
     fn visible(&self, r: Rect, n: &Note) -> bool {
-        self.x(r, n.at.0 + n.sustain.as_secs_f64()) >= r.left() - 28.
-            && self.x(r, n.at.0) <= r.right() + 28.
+        self.x(r, n.at.0 + n.sustain.as_secs_f64()) >= r.left() - 32.
+            && self.x(r, n.at.0) <= r.right() + 32.
     }
     pub fn paint(&self, p: &Painter, r: Rect, song: &Song, a: &Arrangement) {
         let labels = a.tuning.labels(a.instrument);
         let count = labels.len();
         let staff = r.shrink2(vec2(0., 38.));
         let step = staff.height() / count as f32;
+        if count == 0 || step <= 0. {
+            return;
+        }
         let y = |i| staff.top() + step * (self.lane(i, count) as f32 + 0.5);
         let play = self.x(r, self.now.0);
         let start = r.left() + 68.;
@@ -104,82 +109,31 @@ impl View {
             1,
             TEXT,
         );
-        let size = (step * 0.56).clamp(18., 44.);
-        let notes = a
+        let mut lanes: [_; 8] = std::array::from_fn(|_| Vec::new());
+        for note in a
             .notes
             .iter()
-            .chain(a.chords.iter().flat_map(|c| &c.notes))
-            .filter(|n| self.visible(r, n));
-        for n in notes.clone() {
-            let i = n.string.0 as usize;
-            let x = self.x(r, n.at.0);
-            let end = self.x(r, n.at.0 + n.sustain.as_secs_f64());
-            if end > x {
-                tab.hline(
-                    x.max(start)..=end.min(r.right()),
-                    y(i),
-                    Stroke::new(6., COLORS[i].gamma_multiply(0.8)),
-                );
+            .chain(a.chords.iter().flat_map(|chord| &chord.notes))
+            .filter(|note| self.visible(r, note))
+        {
+            let string = note.string.0 as usize;
+            if string < count {
+                lanes[string].push(highway::Hit {
+                    note,
+                    x: self.x(r, note.at.0),
+                    end: self.x(r, note.at.0 + note.sustain.as_secs_f64()),
+                });
             }
         }
-        for n in notes {
-            let i = n.string.0 as usize;
-            let x = self.x(r, n.at.0);
-            if x < start - 28. {
-                continue;
-            }
-            let at = pos2(x, y(i));
-            let color = if x < play - size * 0.5 {
-                COLORS[i].gamma_multiply(0.55)
-            } else {
-                COLORS[i]
-            };
-            let width = if n.fret >= 10 { size * 1.22 } else { size };
-            let rect = Rect::from_center_size(at, vec2(width, size));
-            tab.rect_filled(rect.expand(2.), 7, BG);
-            tab.rect_filled(rect, 5, color);
-            tab.text(
-                at,
-                Align2::CENTER_CENTER,
-                n.fret,
-                FontId::monospace(size * 0.72),
-                BG,
+        let bounds = tab.clip_rect();
+        for (i, hits) in lanes[..count].iter().enumerate() {
+            let lane = Rect::from_min_max(
+                pos2(bounds.left(), y(i) - step * 0.5),
+                pos2(bounds.right(), y(i) + step * 0.5),
             );
-            if !n.techniques.is_empty() {
-                let tags = n.techniques.iter().map(mark).collect::<Vec<_>>().join(" ");
-                tab.text(
-                    pos2(x, rect.top() - 1.),
-                    Align2::CENTER_BOTTOM,
-                    tags,
-                    FontId::monospace(13.),
-                    color,
-                );
-            }
+            highway::paint(&tab, lane, play, COLORS[i], hits);
         }
     }
-}
-fn mark(t: &Technique) -> String {
-    use Technique::*;
-    match t {
-        Slide(f) => return format!("/{f}"),
-        UnpitchedSlide(f) => return format!("~/{f}"),
-        Bend(b) => return format!("b{b}"),
-        Hammer => "H",
-        Pull => "P",
-        Harmonic => "NH",
-        Pinch => "PH",
-        PalmMute => "PM",
-        Mute => "x",
-        Vibrato => "~",
-        Tremolo => "tr",
-        Accent => ">",
-        Tap => "T",
-        Link => "_",
-        HandMute => "X",
-        Pop => "pop",
-        Slap => "S",
-    }
-    .into()
 }
 #[cfg(test)]
 mod tests {

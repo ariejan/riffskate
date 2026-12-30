@@ -102,7 +102,7 @@ pub struct Chord {
 pub enum Technique {
     Slide(i16),
     UnpitchedSlide(i16),
-    Bend(f32),
+    Bend { peak: f32, kind: BendKind },
     Hammer,
     Pull,
     Harmonic,
@@ -112,9 +112,20 @@ pub enum Technique {
     Vibrato,
     Tremolo,
     Accent,
+    Ghost,
     Tap,
     Link,
     HandMute,
     Pop,
     Slap,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BendKind {
+    #[default]
+    Up,
+    Release,
+    PreBend,
+    PreBendRelease,
+    RoundTrip,
 }
