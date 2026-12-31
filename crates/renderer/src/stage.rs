@@ -44,6 +44,10 @@ fn notes(a: &Arrangement) -> impl Iterator<Item = &Note> {
         .chain(a.chords.iter().flat_map(|chord| &chord.notes))
 }
 
+fn open_string(note: &Note) -> bool {
+    note.fret == 0 && !gem::muted(note)
+}
+
 fn destination(note: &Note) -> u8 {
     note.techniques
         .iter()
@@ -217,13 +221,13 @@ impl<'a> Stage<'a> {
                 }
             }
             let margin = (center.x - r.left()).min(r.right() - center.x);
-            if margin >= 11. && (spacing >= 18. || col % 3 == 0) {
+            if col > 0 && margin >= 11. && (spacing >= 18. || col % 3 == 0) {
                 frets.text(
                     center,
                     Align2::CENTER_CENTER,
                     col,
                     FontId::monospace(15.),
-                    if col == 0 { ACTIVE } else { TEXT },
+                    TEXT,
                 );
             }
         }
@@ -292,7 +296,12 @@ impl<'a> Stage<'a> {
             if let Some(first) = cols.next() {
                 let (lo, hi) = cols.fold((first, first), |(lo, hi), f| (lo.min(f), hi.max(f)));
                 let corner = |x, h| self.project(x, h, z);
-                let (l, r, h) = (f32::from(lo), f32::from(hi) + 1., self.neck.height());
+                let h = self.neck.height();
+                let (l, r) = if chord.notes.iter().any(open_string) {
+                    (self.window.left, self.window.right)
+                } else {
+                    (f32::from(lo), f32::from(hi) + 1.)
+                };
                 p.line_segment(
                     [corner(r, h), right(z)],
                     Stroke::new(1., Color::from_white_alpha(60)),
@@ -332,19 +341,32 @@ impl<'a> Stage<'a> {
             let active = start <= 0.;
             let color = COLORS[string];
             let h = self.elevation(string);
-            let x = f32::from(note.fret) + 0.5;
+            let target = destination(note);
+            let open = open_string(note) && (target == 0 || start >= 0.);
+            // A slide starts at the nut even when the attack spans the neck.
+            let x = if open && target == 0 {
+                (self.window.left + self.window.right) * 0.5
+            } else {
+                f32::from(note.fret) + 0.5
+            };
             let col = |depth: f32| {
                 let fraction = if end > start {
                     ((depth - start) / (end - start)).clamp(0., 1.)
                 } else {
                     0.
                 };
-                x + (f32::from(destination(note)) - f32::from(note.fret)) * fraction
+                x + (f32::from(target) - f32::from(note.fret)) * fraction
             };
             let size = |depth| (height * Self::scale(depth)).max(9.);
-            let center = self.project(col(z), h, z);
-            let base = self.project(col(z), 0., z);
-            if active {
+            let trail = self.project(col(z), h, z);
+            let attack = if open {
+                (self.window.left + self.window.right) * 0.5
+            } else {
+                col(z)
+            };
+            let center = self.project(attack, h, z);
+            let base = self.project(attack, 0., z);
+            if active && !open {
                 let half = self.neck.width() / self.window.width() * 0.48;
                 p.rect_filled(
                     Rect::from_min_max(
@@ -356,22 +378,38 @@ impl<'a> Stage<'a> {
                 );
                 p.hline(self.neck.x_range(), center.y, Stroke::new(2.5, color));
             }
-            p.line_segment([center, base], Stroke::new(1., color.gamma_multiply(0.52)));
-            let foot = vec2(size(z) * 0.63, 0.);
-            p.line_segment([base - foot, base + foot], Stroke::new(2.5, color));
+            let open_width = open.then(|| self.neck.width() * Self::scale(z));
+            // Open strings land at both rails, without indicating a fret.
+            if let Some(width) = open_width {
+                for side in [-0.5, 0.5] {
+                    let offset = vec2(width * side, 0.);
+                    p.line_segment(
+                        [center + offset, base + offset],
+                        Stroke::new(1.5, color.gamma_multiply(0.75)),
+                    );
+                    p.line_segment(
+                        [base + offset, base + offset - vec2(side * size(z) * 2., 0.)],
+                        Stroke::new(2.5, color),
+                    );
+                }
+            } else {
+                p.line_segment([center, base], Stroke::new(1., color.gamma_multiply(0.52)));
+                let foot = vec2(size(z) * 0.63, 0.);
+                p.line_segment([base - foot, base + foot], Stroke::new(2.5, color));
+            }
             if end > z {
                 let far = end.min(1.);
                 let tip = self.project(col(far), h, far);
                 let width = vec2(size(z) * 0.23, 0.);
                 let taper = vec2(size(far) * 0.23, 0.);
                 p.add(Shape::convex_polygon(
-                    vec![center - width, tip - taper, tip + taper, center + width],
+                    vec![trail - width, tip - taper, tip + taper, trail + width],
                     color.gamma_multiply(0.63),
                     Stroke::NONE,
                 ));
-                p.line_segment([center, tip], Stroke::new(1.5, color));
+                p.line_segment([trail, tip], Stroke::new(1.5, color));
             }
-            let rect = gem::paint(p, center, size(z), color, note, active);
+            let rect = gem::paint(p, center, size(z), color, note, active, open_width);
             if pointer.is_some_and(|at| rect.contains(at)) {
                 hover = Some((rect, note));
             }
@@ -384,11 +422,81 @@ impl<'a> Stage<'a> {
                 rect,
             )
             .show(|ui| {
-                ui.label(format!("Fret {}", note.fret));
+                if open_string(note) {
+                    ui.label("Open string");
+                } else if note.fret == 0 {
+                    ui.label("Muted string");
+                } else {
+                    ui.label(format!("Fret {}", note.fret));
+                }
                 for technique in &note.techniques {
                     ui.label(highway::description(technique));
                 }
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use song::{Instrument, StringIndex, Tuning};
+
+    #[test]
+    fn projected_open_bars_and_unlabelled_blocks_preserve_technique_marks() {
+        let ctx = egui::Context::default();
+        let view = View {
+            now: Position(0.),
+            speed: 210.,
+            inverted: true,
+        };
+        let r = Rect::from_min_size(Pos2::ZERO, vec2(1000., 700.));
+        let note = |time, fret, techniques| Note {
+            at: Position(time),
+            string: StringIndex(1),
+            fret,
+            sustain: Default::default(),
+            techniques,
+        };
+        let a = Arrangement {
+            id: String::new(),
+            name: String::new(),
+            instrument: Instrument::Guitar,
+            tuning: Tuning {
+                offsets: vec![0; 6],
+                capo: 0,
+                cents: 0.,
+            },
+            notes: vec![
+                note(0., 0, vec![Technique::PalmMute]),
+                note(4., 0, vec![]),
+                note(1., 12, vec![]),
+                note(2., 0, vec![Technique::Mute]),
+            ],
+            chords: vec![],
+            handshapes: vec![],
+        };
+        let stage = Stage::new(&view, r, &a, 6);
+        let mut output = ctx.run_ui(Default::default(), |ui| stage.notes(ui.painter(), &a));
+        output.textures_delta.clear();
+        let mut labels = vec![];
+        let mut bars = vec![];
+        for clipped in &output.shapes {
+            match &clipped.shape {
+                Shape::Text(t) => labels.push(t.galley.text()),
+                Shape::Path(path) if path.fill == COLORS[1] && path.points.len() == 6 => {
+                    bars.push(Rect::from_points(&path.points));
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(labels, ["×", "m"]);
+        assert_eq!(bars.len(), 2);
+        for (bar, z) in bars.iter().zip([1., 0.]) {
+            let left = stage.project(stage.window.left, stage.elevation(1), z);
+            assert!((bar.left() - left.x).abs() < 0.01);
+            assert!((bar.center().y - left.y).abs() < 0.01);
+            assert!((bar.width() - stage.neck.width() * Stage::scale(z)).abs() < 0.01);
         }
     }
 }

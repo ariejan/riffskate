@@ -140,11 +140,13 @@ arrangement and current score.
 
 ### 3D Highway
 
-Read frets from left to right across the near neck. Zero means an open string.
-Match each block’s colour and height to the labelled strings. **Play when the
-block lands on its string and lights up.** Its short vertical guide touches the
-white baseline at that instant. Hold through the coloured trail and follow a
-slide across the neck. Hover a block for the full technique list.
+Read fret numbers below the neck. Match each block’s colour and height to
+the labelled strings. **A bar across the neck means play the string open.**
+An × marks a muted note.
+
+Play when the block or bar lights up on its string. The vertical guides touch
+the white baseline at that instant. Hold through the coloured trail and follow
+slides across the neck. Hover a block or bar for the full technique list.
 
 The highway automatically zooms and pans to the frets you need. It shows at
 least eight columns, widens for upcoming position changes and keeps held notes

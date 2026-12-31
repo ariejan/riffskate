@@ -5,7 +5,13 @@ use song::{Note, Technique};
 
 use crate::BG;
 
-/// Paint a gem centered on its string and return the body used for hit testing.
+pub(super) fn muted(note: &Note) -> bool {
+    note.techniques
+        .iter()
+        .any(|t| matches!(t, Technique::Mute | Technique::HandMute))
+}
+
+/// Paint a block or an open-string bar and return its hover bounds.
 pub(super) fn paint(
     p: &Painter,
     center: Pos2,
@@ -13,16 +19,17 @@ pub(super) fn paint(
     color: Color32,
     note: &Note,
     active: bool,
+    open_width: Option<f32>,
 ) -> Rect {
     let height = height.clamp(8.0, 28.0);
-    let body = Rect::from_center_size(center, vec2(height * 1.55, height));
     let ghost = note.techniques.contains(&Technique::Ghost);
-    let muted = note
-        .techniques
-        .iter()
-        .any(|t| matches!(t, Technique::Mute | Technique::HandMute));
-    let open = note.fret == 0 && !muted;
-    let accent = note.techniques.contains(&Technique::Accent);
+    let muted = muted(note);
+    if let Some(width) = open_width {
+        let body = open_bar(p, center, width, height, color, active, ghost);
+        markings(p, body, height, note);
+        return body;
+    }
+    let body = Rect::from_center_size(center, vec2(height * 1.55, height));
     let bevel = height * 0.17;
     let depth = height * 0.16;
 
@@ -44,14 +51,8 @@ pub(super) fn paint(
     } else {
         color
     };
-    let face = if open {
-        mix(Color32::WHITE, color, 0.39)
-    } else {
-        shade
-    };
-    let top = mix(face, Color32::WHITE, if open { 0.16 } else { 0.28 });
+    let top = mix(shade, Color32::WHITE, 0.28);
     let edge = mix(shade, BG, 0.44);
-    let dark = Color32::from_rgb(19, 26, 31);
     let left = body.left();
     let right = body.right();
     let y0 = body.top();
@@ -96,7 +97,7 @@ pub(super) fn paint(
             pos2(right - bevel * 0.78, y1 - bevel * 0.34),
             pos2(left + bevel * 0.78, y1 - bevel * 0.34),
         ],
-        face,
+        shade,
     );
     p.line_segment(
         [
@@ -106,15 +107,6 @@ pub(super) fn paint(
         Stroke::new((height * 0.05).max(0.5), mix(shade, BG, 0.3)),
     );
 
-    if open {
-        let inset = body.shrink2(vec2(height * 0.14, height * 0.24));
-        p.rect_stroke(
-            inset,
-            height * 0.11,
-            Stroke::new((height * 0.055).max(0.6), mix(color, BG, 0.3)),
-            StrokeKind::Inside,
-        );
-    }
     if ghost {
         p.rect_stroke(
             body.shrink(height * 0.06),
@@ -123,33 +115,76 @@ pub(super) fn paint(
             StrokeKind::Inside,
         );
     }
-    if accent {
-        p.line_segment(
-            [
-                pos2(left + bevel, y0 + height * 0.09),
-                pos2(right - bevel, y0 + height * 0.09),
-            ],
+    if muted {
+        p.text(
+            center + vec2(0.0, height * 0.09),
+            Align2::CENTER_CENTER,
+            "×",
+            FontId::monospace((height * 0.70).clamp(7.0, 20.0)),
+            mix(color, Color32::WHITE, 0.53),
+        );
+    }
+    markings(p, body, height, note);
+    body
+}
+
+fn open_bar(
+    p: &Painter,
+    center: Pos2,
+    width: f32,
+    height: f32,
+    color: Color32,
+    active: bool,
+    ghost: bool,
+) -> Rect {
+    let thickness = height * if active { 0.52 } else { 0.36 };
+    let body = Rect::from_center_size(center, vec2(width, thickness));
+    let tip = thickness * 1.5;
+    let [l, r] = [body.left(), body.right()];
+    let [t, b] = [body.top(), body.bottom()];
+    if active {
+        p.rect_filled(
+            body.expand(height * 0.13),
+            thickness,
+            color.gamma_multiply(0.28),
+        );
+    }
+    let fill = if ghost { mix(BG, color, 0.54) } else { color };
+    p.add(Shape::convex_polygon(
+        vec![
+            pos2(l, center.y),
+            pos2(l + tip, t),
+            pos2(r - tip, t),
+            pos2(r, center.y),
+            pos2(r - tip, b),
+            pos2(l + tip, b),
+        ],
+        fill,
+        Stroke::new(1., BG),
+    ));
+    p.hline(
+        l + tip..=r - tip,
+        center.y,
+        Stroke::new(
+            thickness * 0.28,
+            mix(fill, Color32::WHITE, if active { 0.9 } else { 0.45 }),
+        ),
+    );
+    body
+}
+
+fn markings(p: &Painter, body: Rect, height: f32, note: &Note) {
+    let right = body.right();
+    let y0 = body.top();
+    let dark = Color32::from_rgb(19, 26, 31);
+    if note.techniques.contains(&Technique::Accent) {
+        let inset = height * 0.17;
+        p.hline(
+            body.left() + inset..=right - inset,
+            y0 + height * 0.09,
             Stroke::new((height * 0.1).max(0.8), Color32::WHITE),
         );
     }
-
-    let label = if muted {
-        "×".to_owned()
-    } else {
-        note.fret.to_string()
-    };
-    p.text(
-        center + vec2(0.0, height * 0.09),
-        Align2::CENTER_CENTER,
-        label,
-        FontId::monospace((height * 0.70).clamp(7.0, 20.0)),
-        if muted {
-            mix(color, Color32::WHITE, 0.53)
-        } else {
-            dark
-        },
-    );
-
     if height >= 14.0
         && let Some(cue) = note.techniques.iter().find_map(technique_cue)
     {
@@ -163,7 +198,6 @@ pub(super) fn paint(
             Color32::WHITE,
         );
     }
-    body
 }
 
 fn polygon<const N: usize>(p: &Painter, points: [Pos2; N], fill: Color32) {

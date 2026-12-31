@@ -22,7 +22,9 @@ The camera samples fret ranges every 600 ms of chart time and blends four
 adjacent ranges with a cubic B-spline. Each sample covers the full lookahead
 plus two sample intervals on either side and 350 ms of extra history. This
 keeps all visible notes, chord members and slide targets inside the blended
-range. Each range includes at least eight columns. During longer rests the
+range. Open strings span the projected neck and do not pull the camera
+toward the nut. Slides from open still include the nut in their range.
+Each range includes at least eight columns. During longer rests the
 nearest event supplies the framing. All camera movement follows absolute song
 time, including after a seek or a switch from tablature.
 

@@ -70,6 +70,9 @@ pub(super) fn window(view: &View, a: &Arrangement) -> Window {
         let start = note.at.0;
         let end = start + note.sustain.as_secs_f64();
         let target = destination(note);
+        if super::open_string(note) && target == 0 {
+            continue;
+        }
         let range = Window {
             left: note.fret.min(target).into(),
             right: f32::from(note.fret.max(target)) + 1.,
@@ -129,6 +132,27 @@ mod tests {
             chords: vec![],
             handshapes: vec![],
         }
+    }
+
+    #[test]
+    fn open_strings_do_not_pull_the_camera_away_from_high_frets() {
+        let view = View {
+            now: Position(0.),
+            speed: 210.,
+            inverted: false,
+        };
+        let mut a = passage();
+        a.notes.truncate(1);
+        a.notes[0].fret = 19;
+        let high = window(&view, &a);
+        assert!(high.left > 0.);
+        let mut open = passage().notes.remove(0);
+        open.string = StringIndex(2);
+        open.fret = 0;
+        a.notes.push(open);
+        assert_eq!(window(&view, &a), high);
+        a.notes[1].techniques.push(Technique::Slide(12));
+        assert_eq!(window(&view, &a).left, 0.);
     }
 
     #[test]

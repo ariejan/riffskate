@@ -206,13 +206,14 @@ mod highway_tests {
     use super::*;
     use eframe::egui::{self, Pos2, Rect, vec2};
 
-    fn frame(
-        song: &song::Song,
-        part: usize,
-        seconds: f64,
-        inverted: bool,
-        speed: f32,
-    ) -> Vec<(String, Pos2)> {
+    #[derive(Default)]
+    struct Frame {
+        labels: Vec<(String, Pos2)>,
+        blocks: Vec<Pos2>,
+        bars: Vec<Pos2>,
+    }
+
+    fn frame(song: &song::Song, part: usize, seconds: f64, inverted: bool, speed: f32) -> Frame {
         let ctx = egui::Context::default();
         let mut frame = ctx.run_ui(Default::default(), |ui| {
             let view = renderer::View {
@@ -228,16 +229,31 @@ mod highway_tests {
             );
         });
         frame.textures_delta.clear();
-        frame
-            .shapes
-            .into_iter()
-            .filter_map(|s| match s.shape {
-                egui::Shape::Text(t) => {
-                    Some((t.galley.text().to_owned(), t.pos + t.galley.size() * 0.5))
+        let mut result = Frame::default();
+        for clipped in frame.shapes {
+            match clipped.shape {
+                egui::Shape::Text(t) => result
+                    .labels
+                    .push((t.galley.text().to_owned(), t.pos + t.galley.size() * 0.5)),
+                egui::Shape::Path(path) => {
+                    let bounds = Rect::from_points(&path.points);
+                    match path.points.as_slice() {
+                        // The front face tapers slightly at the bottom.
+                        [a, b, c, d]
+                            if a.y == b.y && c.y == d.y && a.x < d.x && b.x > c.x && a.y < d.y =>
+                        {
+                            result.blocks.push(bounds.center())
+                        }
+                        [a, b, _, d, _, _] if a.y == d.y && a.y > b.y && a.x < d.x => {
+                            result.bars.push(bounds.center())
+                        }
+                        _ => {}
+                    }
                 }
-                _ => None,
-            })
-            .collect()
+                _ => {}
+            }
+        }
+        result
     }
 
     fn fixture() -> song::Song {
@@ -250,16 +266,18 @@ mod highway_tests {
 
     #[test]
     fn bass_approaches_the_correct_string_and_rewinds() {
-        let song = fixture();
+        let mut song = fixture();
         let bass = song
             .arrangements
             .iter()
             .position(|a| a.instrument == song::Instrument::Bass)
             .unwrap();
+        song.arrangements[bass].notes.truncate(1);
         let head = |t, inverted, speed| {
             frame(&song, bass, t, inverted, speed)
-                .into_iter()
-                .find_map(|(label, p)| (label == "3" && p.y < 468.).then_some(p))
+                .blocks
+                .first()
+                .copied()
         };
         let early = head(0., false, 210.).unwrap();
         let hit = head(0.5, false, 210.).unwrap();
@@ -279,17 +297,13 @@ mod highway_tests {
         let note = &mut song.arrangements[0].notes[0];
         note.fret = 7;
         note.techniques = vec![song::Technique::Slide(15)];
-        let slide = |t| {
-            frame(&song, 0, t, false, 210.)
-                .into_iter()
-                .find(|(label, p)| label == "7" && p.y < 468.)
-                .unwrap()
-                .1
-        };
+        // The active slide is the nearest block, drawn last.
+        let slide = |t| *frame(&song, 0, t, false, 210.).blocks.last().unwrap();
         let start = slide(0.5);
         let middle = slide(0.625);
         // The slide midpoint should sit on fret 11, regardless of camera zoom.
         let midpoint = frame(&song, 0, 0.625, false, 210.)
+            .labels
             .into_iter()
             .find(|(label, p)| label == "11" && p.y > 468.)
             .unwrap()
@@ -297,25 +311,31 @@ mod highway_tests {
         assert!((middle.x - midpoint.x).abs() < 1.);
         assert_eq!(start.y, middle.y);
         let chord = frame(&song, 0, 2.5, false, 210.);
-        assert_eq!(
-            chord
-                .iter()
-                .filter(|(label, p)| label == "2" && p.y > 300. && p.y < 468.)
-                .count(),
-            2
-        );
+        let fret_two = chord
+            .labels
+            .iter()
+            .find(|(label, p)| label == "2" && p.y > 468.)
+            .unwrap()
+            .1
+            .x;
+        assert_eq!(chord.blocks.len(), 2);
         assert!(
             chord
+                .blocks
                 .iter()
-                .any(|(label, p)| label == "0" && p.y > 300. && p.y < 468.)
+                .all(|p| (p.x - fret_two).abs() < 1. && p.y > 300.)
         );
+        assert_eq!(chord.bars.len(), 1);
+        assert!((chord.bars[0].x - 500.).abs() < 1. && chord.bars[0].y > 300.);
         assert!(
             frame(&song, 0, 3.2, false, 210.)
+                .labels
                 .iter()
                 .any(|(label, _)| label == "Em")
         );
         assert!(
             !frame(&song, 0, 3.5, false, 210.)
+                .labels
                 .iter()
                 .any(|(label, _)| label == "Em")
         );
@@ -338,17 +358,18 @@ mod highway_tests {
         }
         let labels = |at, speed| {
             frame(&song, 0, at, false, speed)
+                .labels
                 .into_iter()
                 .filter_map(|(label, p)| (p.y > 468.).then(|| label.parse::<u8>().unwrap()))
                 .collect::<Vec<_>>()
         };
         let low = labels(2., 210.);
-        assert_eq!(low, (0..=7).collect::<Vec<_>>());
+        assert_eq!(low, (1..=7).collect::<Vec<_>>());
         let high = labels(11., 210.);
         assert!(high.contains(&17) && high.contains(&21) && high.len() <= 8);
         assert_eq!(labels(2., 210.), low);
         // Long lookahead has to accommodate both positions at once.
         let wide = labels(2., 60.);
-        assert!(wide.contains(&0) && wide.contains(&21));
+        assert!(wide.contains(&2) && wide.contains(&21));
     }
 }
