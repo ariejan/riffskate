@@ -1,3 +1,4 @@
+mod awake;
 mod browser;
 mod catalog;
 mod covers;

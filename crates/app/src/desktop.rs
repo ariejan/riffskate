@@ -1,5 +1,6 @@
 use crate::{
     Args,
+    awake::Awake,
     library::Library,
     preferences::{Role, ViewMode, select_part},
     tuner::{InputSettings, Tracking},
@@ -82,6 +83,7 @@ struct Session {
     path: PathBuf,
     song: Song,
     player: Player,
+    awake: Awake,
     selected: usize,
     tracking: Option<Tracking>,
 }
@@ -160,6 +162,7 @@ impl Session {
             path,
             song: pkg.song,
             player,
+            awake: Awake::default(),
             selected,
         })
     }
@@ -290,12 +293,23 @@ impl Desktop {
     }
 }
 impl eframe::App for Desktop {
-    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         if let Err(e) = self.poll() {
             self.error = format!("{e:#}");
             eprintln!("{}", self.error)
         }
+        // eframe continues calling logic on scheduled repaints while hidden.
+        if let Some(s) = &mut self.session {
+            let playing = s.player.playing();
+            s.awake.update(playing);
+            if playing {
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
         self.controls(&ctx);
         if self.loading.is_none()
             && let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()))
@@ -331,7 +345,9 @@ impl eframe::App for Desktop {
                 self.library
                     .remember(&s.path, &s.song.arrangements[s.selected].id);
             }
-            if s.player.playing() {
+            let playing = s.player.playing();
+            s.awake.update(playing);
+            if playing {
                 ctx.request_repaint()
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(250))

@@ -32,6 +32,19 @@ riffskate --stem drums --stem guitar song.feedpak
 riffskate --list-outputs
 ```
 
+## Staying awake during practice
+
+While a song plays in either view, Riffskate asks the desktop to keep the
+display and system awake. Pausing, reaching the end or leaving practice
+releases the request. Library previews leave idle timers alone.
+
+On Linux, Riffskate asks the desktop screensaver service over D-Bus and
+requests an idle inhibitor from logind. On Omarchy, Hypridle must honor D-Bus
+inhibitors for the screensaver to stay off. Check that `ignore_dbus_inhibit`
+is disabled if the screensaver still starts. On macOS and Windows, Riffskate
+uses native display and idle sleep requests. A separate Windows screensaver
+can still run. Playback continues if a request fails.
+
 ## Song library
 
 Launch without a path to browse your library. Riffskate creates **Riffskate Songs**
