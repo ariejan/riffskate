@@ -44,6 +44,45 @@ impl Picker {
         picker
     }
 
+    /// Handle shortcuts before Enter can activate a previously focused widget.
+    pub fn shortcuts(&mut self, ui: &Ui, count: usize) -> bool {
+        use egui::Key;
+        let mut start = false;
+        let mut moved = false;
+        ui.input_mut(|input| {
+            input.events.retain(|event| {
+                let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } = event
+                else {
+                    return true;
+                };
+                if modifiers.any() {
+                    return true;
+                }
+                match key {
+                    Key::ArrowUp => self.part = self.part.saturating_sub(1),
+                    Key::ArrowDown => self.part = (self.part + 1).min(count - 1),
+                    Key::Enter => {
+                        start = true;
+                        return false;
+                    }
+                    _ => return true,
+                }
+                moved = true;
+                false
+            });
+        });
+        if moved {
+            ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+            self.reveal_selection = true;
+        }
+        start
+    }
+
     pub fn show(&mut self, ui: &mut Ui, entry: &Entry, scoring: &mut bool) -> bool {
         if let Some(rx) = &self.pending {
             match rx.try_recv() {

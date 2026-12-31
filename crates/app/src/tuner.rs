@@ -1,4 +1,4 @@
-//! Input is only opened for the tuner or an opted-in practice session.
+//! Input is only opened for the tuner or a scored practice session.
 use crate::{
     detection,
     library::{hint, settings_heading, settings_row},
@@ -11,13 +11,24 @@ use serde::{Deserialize, Serialize};
 use song::{Arrangement, Position};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InputSettings {
     pub enabled: bool,
     device: Option<String>,
     channel: usize,
     latency_ms: u32,
+}
+
+impl Default for InputSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            device: None,
+            channel: 0,
+            latency_ms: 0,
+        }
+    }
 }
 
 struct Listener {

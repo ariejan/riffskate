@@ -75,8 +75,8 @@ The filled pick marks the selected part. Hover over a pick for its name and tuni
 
 Select a song to see its cover, artist, album, year and duration. A record
 appears when cover art is unavailable. Each arrangement shows its instrument
-and tuning. Hover over a row for its full name and ID. Choose an arrangement
-and click **Start practice**.
+and tuning. Hover over a row for its full name and ID. Use **Up** and **Down** to
+select an arrangement, then press **Enter** or click **Start practice**.
 While “Preparing audio…” is visible, Riffskate decodes the full selected tracks,
 converts their sample rates if needed and mixes them in memory. Playback starts
 as soon as the song is ready. Press Escape to cancel loading outside fullscreen.
@@ -99,8 +99,9 @@ if prompted. Pluck one string at a time. The tuner shows the closest note,
 frequency and signed cents relative to A4 = 440 Hz. The centre band is ±5 cents.
 Use headphones or a direct input so the backing track doesn't trigger hits.
 
-Enable **Score during practice** in the tuner or arrangement picker. This is
-off by default. The input opens for the practice session and closes when you
+**Score during practice** is on by default. You can turn it off in the tuner
+or arrangement picker. Riffskate remembers your choice. When scoring is on,
+the input opens for the practice session and closes when you
 return to the library. You can still play if the device is unavailable.
 Riffskate processes audio locally. Only the device, channel, input delay and
 scoring preference are saved. Audio and scores are never written to disk.

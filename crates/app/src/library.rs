@@ -293,13 +293,14 @@ impl Library {
                 song,
                 ref mut picker,
             } => {
+                let entry = &self.entries[song];
+                let enter = picker.shortcuts(ui, entry.parts.len());
                 if back_button(ui).clicked() {
                     self.back();
                     return None;
                 }
-                let entry = &self.entries[song];
                 let before = self.prefs.input.enabled;
-                let start = picker.show(ui, entry, &mut self.prefs.input.enabled);
+                let start = picker.show(ui, entry, &mut self.prefs.input.enabled) || enter;
                 if start {
                     let result = (
                         entry.path.clone(),
@@ -574,6 +575,50 @@ mod tests {
                 .iter()
                 .any(|s| matches!(&s.shape, egui::Shape::Path(p) if p.points.len() == 3))
         );
+    }
+
+    #[test]
+    fn arrows_select_a_part_and_enter_starts_it() {
+        use egui::Key::{ArrowDown, ArrowUp, Enter};
+        let path = Path::new("../../docs/reference/examples/extended.feedpak");
+        let ctx = egui::Context::default();
+        let mut library = Library::with_preferences(Preferences::default(), None);
+        library.scanned = true;
+        library.entries = catalog::scan(path).0;
+        library.entries[0].cover = None;
+        for (keys, expected) in [
+            (vec![Enter], "lead"),
+            (vec![ArrowUp, ArrowDown, ArrowDown, Enter], "bass"),
+            (vec![ArrowDown, ArrowUp, Enter], "lead"),
+        ] {
+            library.page = Page::Arrangement {
+                song: 0,
+                picker: Picker::new(&ctx, &library.entries[0], 0),
+            };
+            for key in keys {
+                let mut selected = None;
+                let input = RawInput {
+                    events: vec![Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    }],
+                    ..Default::default()
+                };
+                let mut frame = ctx.run_ui(input, |ui| {
+                    selected = library.show(ui);
+                });
+                frame.textures_delta.clear();
+                if key == Enter {
+                    assert_eq!(selected, Some((path.into(), Some(expected.into()))));
+                } else {
+                    assert_eq!(selected, None);
+                }
+                assert!(library.input_settings().enabled);
+            }
+        }
     }
 
     #[test]
