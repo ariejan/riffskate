@@ -4,6 +4,7 @@ mod catalog;
 mod covers;
 mod detection;
 mod library;
+mod picker;
 mod preferences;
 mod preview;
 mod scoring;

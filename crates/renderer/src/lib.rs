@@ -6,6 +6,7 @@ mod highway;
 mod lyrics;
 pub use lyrics::Lyrics;
 mod stage;
+pub use stage::backdrop as highway_backdrop;
 
 pub const BG: Color = Color::from_rgb(19, 22, 26);
 pub const TEXT: Color = Color::from_rgb(244, 246, 241);

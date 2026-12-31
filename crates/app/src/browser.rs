@@ -545,7 +545,7 @@ fn paint_part_badges(ui: &mut Ui, entry: &Entry, chosen: usize, right: f32, y: f
     }
 }
 
-fn metadata(entry: &Entry) -> String {
+pub(crate) fn metadata(entry: &Entry) -> String {
     let mut items = Vec::with_capacity(3);
     if let Some(album) = &entry.album {
         items.push(album.clone());

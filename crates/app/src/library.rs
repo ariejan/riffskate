@@ -1,6 +1,7 @@
 use crate::{
     browser::{Action, Browser},
     catalog::{self, Entry},
+    picker::Picker,
     preferences::{Preferences, Role, ViewMode},
     preview::Preview,
 };
@@ -27,7 +28,7 @@ enum Page {
     Tuner(Box<crate::tuner::Tuner>, TunerOrigin),
     Arrangement {
         song: usize,
-        part: usize,
+        picker: Picker,
     },
 }
 
@@ -249,6 +250,10 @@ impl Library {
         });
     }
 
+    pub fn choosing_arrangement(&self) -> bool {
+        matches!(self.page, Page::Arrangement { .. })
+    }
+
     pub fn show(&mut self, ui: &mut Ui) -> Option<(PathBuf, Option<String>)> {
         if !self.scanned {
             self.refresh(ui.ctx());
@@ -284,16 +289,22 @@ impl Library {
                 egui::ScrollArea::vertical().show(ui, |ui| self.settings(ui));
                 return None;
             }
-            Page::Arrangement { song, ref mut part } => {
+            Page::Arrangement {
+                song,
+                ref mut picker,
+            } => {
                 if back_button(ui).clicked() {
                     self.back();
                     return None;
                 }
                 let entry = &self.entries[song];
                 let before = self.prefs.input.enabled;
-                let start = picker(ui, entry, part, &mut self.prefs.input.enabled);
+                let start = picker.show(ui, entry, &mut self.prefs.input.enabled);
                 if start {
-                    let result = (entry.path.clone(), Some(entry.parts[*part].id.clone()));
+                    let result = (
+                        entry.path.clone(),
+                        Some(entry.parts[picker.part].id.clone()),
+                    );
                     self.back();
                     return Some(result);
                 }
@@ -382,7 +393,8 @@ impl Library {
                 Action::Select(song) => {
                     self.stop_preview();
                     let part = self.prefs.preferred(&self.entries[song]);
-                    self.page = Page::Arrangement { song, part };
+                    let picker = Picker::new(ui.ctx(), &self.entries[song], part);
+                    self.page = Page::Arrangement { song, picker };
                 }
             }
         }
@@ -453,33 +465,6 @@ fn back_to(ui: &mut Ui, destination: &str) -> egui::Response {
 fn primary(ui: &mut Ui, label: &str) -> bool {
     ui.add(egui::Button::new(RichText::new(label).color(BG).strong()).fill(ACTIVE))
         .clicked()
-}
-
-fn picker(ui: &mut Ui, entry: &Entry, part: &mut usize, scoring: &mut bool) -> bool {
-    ui.add_space(14.);
-    ui.add(egui::Label::new(RichText::new(&entry.title).size(27.).strong()).truncate());
-    ui.add(egui::Label::new(RichText::new(&entry.artist).size(18.).color(SOFT)).truncate());
-    ui.add_space(12.);
-    ui.strong("Choose an arrangement");
-    egui::ScrollArea::vertical()
-        .max_height((ui.available_height() - 75.).max(60.))
-        .show(ui, |ui| {
-            for (i, a) in entry.parts.iter().enumerate() {
-                ui.radio_value(
-                    part,
-                    i,
-                    format!("{}   ·   {}   ·   {}", a.name, a.id, a.tuning),
-                );
-            }
-        });
-    ui.add_space(6.);
-    ui.horizontal(|ui| {
-        let start = primary(ui, "Start practice");
-        ui.checkbox(scoring, "Score during practice")
-            .on_hover_text("Use audio input for note and chord scoring. Choose a device in Tuner.");
-        start
-    })
-    .inner
 }
 
 #[cfg(test)]
@@ -644,6 +629,15 @@ mod tests {
                 .collect::<std::collections::HashMap<_, _>>();
             (labels, selected)
         };
+        let (list, _) = frame(None);
+        frame(Some(list["Extended Demo"]));
+        let (picker, _) = frame(None);
+        assert!(picker.contains_key("Extended Demo"));
+        assert!(picker.contains_key("Example Artist"));
+        assert!(picker.contains_key("Spec Examples  ·  2026  ·  0:04"));
+        frame(Some(picker["Bass"]));
+        let (_, selected) = frame(Some(picker["Start practice"]));
+        assert_eq!(selected, Some((path.into(), Some("bass".into()))));
         let (list, _) = frame(None);
         frame(Some(list["Extended Demo"]));
         let (picker, _) = frame(None);

@@ -73,7 +73,10 @@ is available, Riffskate uses the first playable part. Guitar-pick icons show
 lead (L), alternate lead (L+), rhythm (R), bass (B) and other guitar parts (G).
 The filled pick marks the selected part. Hover over a pick for its name and tuning.
 
-Select a song, choose an arrangement and click **Start practice**.
+Select a song to see its cover, artist, album, year and duration. A record
+appears when cover art is unavailable. Each arrangement shows its instrument
+and tuning. Hover over a row for its full name and ID. Choose an arrangement
+and click **Start practice**.
 While “Preparing audio…” is visible, Riffskate decodes the full selected tracks,
 converts their sample rates if needed and mixes them in memory. Playback starts
 as soon as the song is ready. Press Escape to cancel loading outside fullscreen.

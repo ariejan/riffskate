@@ -283,6 +283,9 @@ impl Desktop {
         }
     }
     fn welcome(&mut self, ui: &mut Ui) {
+        if self.library.choosing_arrangement() {
+            renderer::highway_backdrop(ui.painter(), ui.max_rect());
+        }
         egui::Frame::new().inner_margin(PAD).show(ui, |ui| {
             if self.loading.is_some() {
                 ui.vertical_centered(|ui| {

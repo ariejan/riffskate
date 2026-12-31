@@ -23,7 +23,7 @@ pub(super) fn gradient(p: &Painter, top: [Pos2; 2], bottom: [Pos2; 2], a: Color,
     strip(p, (0..2).map(|i| [(top[i], a), (bottom[i], b)]));
 }
 
-pub(super) fn backdrop(p: &Painter, r: Rect) {
+pub fn backdrop(p: &Painter, r: Rect) {
     let point = |x: f32, y: f32| pos2(r.left() + x * r.width(), r.top() + y * r.height());
     gradient(
         p,

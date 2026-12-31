@@ -3,6 +3,7 @@ mod camera;
 mod focus;
 mod gem;
 mod glass;
+pub use glass::backdrop;
 
 use egui::{
     Align2, Color32 as Color, FontId, Painter, Pos2, Rect, Shape, Stroke, Tooltip, pos2, vec2,

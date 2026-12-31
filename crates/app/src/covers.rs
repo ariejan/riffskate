@@ -38,6 +38,14 @@ fn reader(bytes: &[u8]) -> Option<ImageReader<Cursor<&[u8]>>> {
 }
 
 fn decode(bytes: &[u8]) -> Option<ColorImage> {
+    square(bytes, SIDE)
+}
+
+pub fn artwork(path: &std::path::Path) -> Option<ColorImage> {
+    square(&feedpak::Package::open(path).ok()?.cover().ok()??, 640)
+}
+
+fn square(bytes: &[u8], side: u32) -> Option<ColorImage> {
     if bytes.is_empty() || bytes.len() > MAX_ENCODED_BYTES {
         return None;
     }
@@ -49,16 +57,16 @@ fn decode(bytes: &[u8]) -> Option<ColorImage> {
     if !acceptable_dimensions(decoded.width(), decoded.height()) {
         return None;
     }
-    let scaled = decoded.thumbnail(SIDE, SIDE).to_rgba8();
-    let mut square = RgbaImage::from_pixel(SIDE, SIDE, Rgba([0, 0, 0, 0]));
+    let scaled = decoded.thumbnail(side, side).to_rgba8();
+    let mut square = RgbaImage::from_pixel(side, side, Rgba([0, 0, 0, 0]));
     imageops::overlay(
         &mut square,
         &scaled,
-        i64::from((SIDE - scaled.width()) / 2),
-        i64::from((SIDE - scaled.height()) / 2),
+        i64::from((side - scaled.width()) / 2),
+        i64::from((side - scaled.height()) / 2),
     );
     Some(ColorImage::from_rgba_unmultiplied(
-        [SIDE as usize, SIDE as usize],
+        [side as usize, side as usize],
         square.as_raw(),
     ))
 }
@@ -87,6 +95,12 @@ mod tests {
             assert_eq!(thumbnail.pixels()[32 * 128 + 64].a(), 255);
             assert_eq!(thumbnail.pixels()[64 * 128 + 64].a(), 255);
         }
+    }
+
+    #[test]
+    fn picker_loads_larger_art_from_the_selected_package() {
+        let path = std::path::Path::new("../../docs/reference/examples/extended.feedpak");
+        assert_eq!(artwork(path).unwrap().resolution(), [640, 640]);
     }
 
     #[test]
