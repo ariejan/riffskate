@@ -56,7 +56,6 @@ pub fn run(args: Args) -> Result<()> {
                 error: String::new(),
                 fullscreen: args.fullscreen,
                 speed: 210.,
-                inverted: false,
                 offset: args.offset_ms as f64 / 1000.,
             };
             if let Some(path) = args.song {
@@ -199,7 +198,6 @@ struct Desktop {
     error: String,
     fullscreen: bool,
     speed: f32,
-    inverted: bool,
     offset: f64,
 }
 impl Desktop {
@@ -280,8 +278,8 @@ impl Desktop {
         if key(Key::Minus) {
             self.speed = (self.speed - 30.).max(60.)
         }
-        if key(Key::I) {
-            self.inverted = !self.inverted
+        if key(Key::I) && !ctx.egui_wants_keyboard_input() {
+            self.library.toggle_strings()
         }
     }
     fn welcome(&mut self, ui: &mut Ui) {
@@ -348,7 +346,7 @@ impl eframe::App for Desktop {
             let view = View {
                 now: Position(position.0 + self.offset),
                 speed: self.speed,
-                inverted: self.inverted,
+                inverted: self.library.inverse_strings(),
             };
             let mut mode = self.library.view_mode();
             let previous = s.selected;

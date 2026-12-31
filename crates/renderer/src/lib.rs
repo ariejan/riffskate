@@ -246,6 +246,8 @@ mod tests {
         assert_eq!(v.lane(3, 4), 0);
         v.inverted = true;
         assert_eq!(v.lane(0, 4), 0);
+        assert_eq!(v.lane(0, 6), 0);
+        assert_eq!(v.lane(5, 6), 5);
         v.now = Position(7.);
         assert!(!v.visible(r, &n));
         let jumped = v.x(r, 8.);

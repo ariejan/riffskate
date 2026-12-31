@@ -140,12 +140,16 @@ is available, select one in System Settings → Sound and reopen the song.
 | Up / Down | Volume in five percentage point steps |
 | + / - | Change scroll speed only |
 | V | Switch between 3D Highway and 2D Tab |
-| I | Reverse string order |
+| I | Toggle and save Inverse strings |
 | F | Toggle fullscreen |
 | Escape | Leave fullscreen, then close song |
 
 Click or drag the progress line to seek. Switching views keeps your position,
 arrangement and current score.
+
+Enable **Settings → Inverse strings** to put the lowest string (low E in
+standard tuning) at the top of both 3D Highway and 2D Tab. The default puts
+it at the bottom. Riffskate remembers your choice between sessions.
 
 ### 3D Highway
 

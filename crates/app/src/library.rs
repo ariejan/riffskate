@@ -68,6 +68,15 @@ impl Library {
         self.prefs.input.clone()
     }
 
+    pub fn inverse_strings(&self) -> bool {
+        self.prefs.inverse_strings
+    }
+
+    pub fn toggle_strings(&mut self) {
+        self.prefs.inverse_strings = !self.prefs.inverse_strings;
+        self.save();
+    }
+
     pub fn view_mode(&self) -> ViewMode {
         self.prefs.view_mode
     }
@@ -181,6 +190,15 @@ impl Library {
             self.save();
         }
         ui.colored_label(SOFT, "Saved choices for individual songs take priority. If your preferred part is missing, the first available part is used.");
+        ui.add_space(12.);
+        ui.strong("Practice display");
+        if ui
+            .checkbox(&mut self.prefs.inverse_strings, "Inverse strings")
+            .changed()
+        {
+            self.save();
+        }
+        ui.colored_label(SOFT, "Show the lowest string (usually low E) at the top in Highway and Tab. Press I during practice to toggle.");
         ui.add_space(12.);
         ui.strong("Songs folder");
         ui.label(self.prefs.root.display().to_string());
