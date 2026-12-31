@@ -26,7 +26,7 @@ yes/no, true/false strings. Absent flags are off. Enabled parts suppress full.
 The app reads without extraction or rewriting. Fretted bend tails use the peak
 `bn` and intent `bt`. Timestamped bend curves `bnv` stay in the source package,
 along with difficulty levels, voicing and fingering details, song-level harmony,
-lyrics and rigs. Riffskate also
+alternate lyric tracks and rigs. Riffskate also
 accepts an optional boolean `ghost` on fretted notes and chord members as a
 local extension. It defaults to false. The string and fret-hand mute flags
 continue to indicate muted notes independently.
@@ -37,3 +37,9 @@ Limits include classic ZIP up to 512 MiB, 4096 entries, 1 MiB index, 256 KiB man
 Only stored and deflated entries are supported. Paths must be relative POSIX names.
 Directory reads require regular files resolving under the root. Keep directories
 stable while reading them (concurrent replacement can race canonicalization).
+
+Practice reads the optional manifest `lyrics` file (up to 2 MiB), falling
+back to the first original in `lyric_tracks` when the pointer is absent.
+The flat JSON array uses seconds for onset `t` and duration `d`. A trailing
+`-` on syllable text `w` joins the next syllable and `+` ends a line.
+The loader sorts by onset and keeps equal-time entries in source order.

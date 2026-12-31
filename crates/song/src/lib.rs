@@ -7,6 +7,15 @@ pub struct Position(pub f64);
 pub struct StringIndex(pub u8);
 
 #[derive(Debug)]
+pub struct Syllable {
+    pub at: Position,
+    pub duration: Duration,
+    pub text: String,
+    pub joins_next: bool,
+    pub ends_line: bool,
+}
+
+#[derive(Debug)]
 pub struct Song {
     pub metadata: Metadata,
     pub arrangements: Vec<Arrangement>,

@@ -12,6 +12,7 @@ pub struct Package {
     source: Source,
     cover: Option<String>,
     preview: Option<String>,
+    lyrics: Option<String>,
 }
 impl Package {
     pub fn open(path: &Path) -> Result<Self> {
@@ -139,8 +140,35 @@ impl Package {
             source,
             cover: m.cover,
             preview: m.preview,
+            lyrics: m.lyrics.or_else(|| {
+                m.lyric_tracks
+                    .into_iter()
+                    .find(|track| track.kind == "original")
+                    .map(|track| track.file)
+            }),
         })
     }
+    /// Read the primary vocal track only when starting practice.
+    pub fn lyrics(&mut self) -> Result<Vec<Syllable>> {
+        let Some(path) = &self.lyrics else {
+            return Ok(Vec::new());
+        };
+        let bytes = self
+            .source
+            .read(path, 2 * MIB)
+            .with_context(|| format!("reading lyrics from {path}"))?;
+        let entries: Vec<Lyric> =
+            serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
+                .with_context(|| format!("parsing lyrics in {path}"))?;
+        let mut syllables = entries
+            .into_iter()
+            .filter_map(|entry| entry.syllable().transpose())
+            .collect::<Result<Vec<_>>>()
+            .with_context(|| format!("invalid lyrics in {path}"))?;
+        syllables.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+        Ok(syllables)
+    }
+
     /// Optional media is only read on request, so missing artwork doesn't block practice.
     pub fn cover(&mut self) -> Result<Option<Vec<u8>>> {
         self.cover

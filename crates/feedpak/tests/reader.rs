@@ -202,3 +202,29 @@ stems: [{id: full, file: s.wav, default: true}]
         ]
     );
 }
+
+#[test]
+fn optional_lyrics() {
+    let root = Path::new("../../docs/reference/examples");
+    let mut minimal = Package::open(&root.join("minimal.feedpak")).unwrap();
+    assert!(minimal.lyrics().unwrap().is_empty());
+    let mut extended = Package::open(&root.join("extended.feedpak")).unwrap();
+    let track = extended.lyrics().unwrap();
+    assert_eq!(track.len(), 6);
+    assert!(track[1].joins_next);
+    assert_eq!(track[2].text, "world");
+    assert!(track[2].ends_line);
+    assert_eq!(track[2].at, Position(1.1));
+    assert_eq!(track[2].duration.as_millis(), 300);
+
+    let manifest = format!("{BASE}lyric_tracks: [{{kind: original, file: missing.json}}]");
+    let path = archive("lyrics", &manifest, "s.wav");
+    let mut pkg = Package::open(&path).unwrap();
+    assert!(
+        pkg.lyrics()
+            .unwrap_err()
+            .to_string()
+            .contains("missing.json")
+    );
+    fs::remove_file(path).unwrap();
+}

@@ -15,8 +15,41 @@ pub struct Manifest {
     pub stems: Vec<Audio>,
     pub cover: Option<String>,
     pub preview: Option<String>,
+    pub lyrics: Option<String>,
+    #[serde(default)]
+    pub lyric_tracks: Vec<LyricTrack>,
     pub song_timeline: Option<String>,
 }
+#[derive(Deserialize)]
+pub struct LyricTrack {
+    pub kind: String,
+    pub file: String,
+}
+
+#[derive(Deserialize)]
+pub struct Lyric {
+    pub t: f64,
+    pub d: f64,
+    pub w: String,
+}
+
+impl Lyric {
+    pub fn syllable(self) -> Result<Option<Syllable>> {
+        let word = self.w.trim();
+        let text = word.trim_end_matches(['+', '-']).trim_end();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(Syllable {
+            at: Position(self.t),
+            duration: Duration::try_from_secs_f64(self.d).context("invalid syllable duration")?,
+            text: text.split_whitespace().collect::<Vec<_>>().join(" "),
+            joins_next: word.ends_with('-'),
+            ends_line: word.ends_with('+'),
+        }))
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Entry {
     pub id: String,
