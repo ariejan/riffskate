@@ -27,3 +27,13 @@ same synthetic passage. The practice renderer uses [Polar Glass](docs/polar-glas
 sky and ridges fixed as the camera moves. Light the outside rails in cyan
 and the hand position in mint. Draw the timing line in ivory. Use the same
 projection for the glass lanes, notes and trails.
+
+## Practice lyrics
+
+Center a single line in the Polar Glass sky, above the projection. Reserve
+the same 40 points above tab. Keep the notes still during vocal rests and
+remove the space when lyrics are hidden or unavailable. Use proportional
+ivory text, underline the current syllable in mint and dim finished syllables.
+Preview a line up to 800 ms early once the previous line finishes. Break
+long phrases at word boundaries and clear the line during instrumental breaks.
+Derive every highlight from the same offset-adjusted position as the notes.

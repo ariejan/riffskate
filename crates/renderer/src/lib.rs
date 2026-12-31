@@ -3,6 +3,8 @@ use egui::{Align2, Color32 as Color, FontId, Painter, Rect, Stroke, pos2, vec2};
 use song::{Arrangement, Note, Position, Song};
 
 mod highway;
+mod lyrics;
+pub use lyrics::Lyrics;
 mod stage;
 
 pub const BG: Color = Color::from_rgb(19, 22, 26);
@@ -38,6 +40,30 @@ impl View {
         self.x(r, n.at.0 + n.sustain.as_secs_f64()) >= r.left() - 32.
             && self.x(r, n.at.0) <= r.right() + 32.
     }
+    pub fn paint_with_lyrics(
+        &self,
+        p: &Painter,
+        r: Rect,
+        song: &Song,
+        a: &Arrangement,
+        lyrics: &Lyrics,
+    ) {
+        let staff = self.lyric_area(p, r, lyrics);
+        self.paint(p, staff, song, a);
+    }
+
+    fn lyric_area(&self, p: &Painter, mut r: Rect, lyrics: &Lyrics) -> Rect {
+        if !lyrics.is_empty() && r.height() >= 160. && r.width() >= 160. {
+            lyrics.paint(
+                p,
+                Rect::from_min_size(r.min, vec2(r.width(), 40.)),
+                self.now,
+            );
+            r.min.y += 40.;
+        }
+        r
+    }
+
     pub fn paint(&self, p: &Painter, r: Rect, song: &Song, a: &Arrangement) {
         let labels = a.tuning.labels(a.instrument);
         let count = labels.len();

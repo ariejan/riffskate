@@ -5,6 +5,11 @@ Opening a song starts playback automatically. Press **Space** to pause or resume
 Practice opens in **3D Highway** by default. Press **V** to switch to **2D Tab**.
 Riffskate remembers the last view you chose across songs and restarts.
 
+Songs with timed lyrics show one line above the notes in both views.
+Press **L** or click **Lyrics** to hide or show it for the current song.
+The mint underline follows the current syllable. Only the primary track
+is displayed. An unreadable lyric file won't prevent playback.
+
 ## Build and play
 
 Use current stable Rust (edition 2024, tested with 1.100.1). On Debian or Ubuntu

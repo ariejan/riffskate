@@ -12,7 +12,7 @@ use eframe::egui::{
     vec2,
 };
 use feedpak::Package;
-use renderer::{ACTIVE, BG, LINE, PAD, SOFT, TEXT, View};
+use renderer::{ACTIVE, BG, LINE, Lyrics, PAD, SOFT, TEXT, View};
 use song::{Instrument, Position, Song};
 use std::{
     path::PathBuf,
@@ -82,6 +82,8 @@ enum Choice {
 struct Session {
     path: PathBuf,
     song: Song,
+    lyrics: Lyrics,
+    show_lyrics: bool,
     player: Player,
     awake: Awake,
     selected: usize,
@@ -155,12 +157,18 @@ impl Session {
             .filter(|(_, s)| s.enabled)
             .map(|(i, _)| i)
             .collect();
+        let lyrics = Lyrics::new(pkg.lyrics().unwrap_or_else(|err| {
+            eprintln!("Skipping lyrics: {err:#}");
+            Vec::new()
+        }));
         let player = Player::open(selected_stems.into_iter().map(|i| pkg.audio(i)))?;
         let tracking = Tracking::open(settings, &pkg.song.arrangements[selected]);
         Ok(Self {
             tracking,
             path,
             song: pkg.song,
+            lyrics,
+            show_lyrics: true,
             player,
             awake: Awake::default(),
             selected,
@@ -242,6 +250,9 @@ impl Desktop {
             self.error.clear();
         }
         let Some(s) = &mut self.session else { return };
+        if key(Key::L) && !ctx.egui_wants_keyboard_input() && !s.lyrics.is_empty() {
+            s.show_lyrics = !s.show_lyrics;
+        }
         if key(Key::V) && !ctx.egui_wants_keyboard_input() {
             self.library
                 .set_view_mode(self.library.view_mode().toggled());
@@ -431,6 +442,7 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View, mode: &mut ViewMode) -> egui:
         ui,
         Rect::from_min_max(pos2(left, 103.), pos2(right, 141.)),
         mode,
+        (!s.lyrics.is_empty()).then_some(&mut s.show_lyrics),
     );
     let top = if let Some(tracking) = &s.tracking {
         let ended = s.player.position().0 >= s.player.duration();
@@ -450,9 +462,11 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View, mode: &mut ViewMode) -> egui:
         148.
     };
     let fret_rect = Rect::from_min_max(pos2(r.left(), top), pos2(r.right(), bar - 10.));
+    let hidden = Lyrics::default();
+    let lyrics = if s.show_lyrics { &s.lyrics } else { &hidden };
     match mode {
-        ViewMode::Tab2d => v.paint(&p, fret_rect, &s.song, a),
-        ViewMode::Highway3d => v.paint_3d(&p, fret_rect, &s.song, a),
+        ViewMode::Tab2d => v.paint_with_lyrics(&p, fret_rect, &s.song, a, lyrics),
+        ViewMode::Highway3d => v.paint_3d_with_lyrics(&p, fret_rect, &s.song, a, lyrics),
     }
     let player = &mut s.player;
     let progress = player.position().0 / player.duration();
@@ -535,7 +549,7 @@ fn practice(ui: &mut Ui, s: &mut Session, v: View, mode: &mut ViewMode) -> egui:
     )
 }
 
-fn view_controls(ui: &mut Ui, rect: Rect, mode: &mut ViewMode) {
+fn view_controls(ui: &mut Ui, rect: Rect, mode: &mut ViewMode, lyrics: Option<&mut bool>) {
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new("VIEW").small().color(SOFT));
@@ -543,9 +557,18 @@ fn view_controls(ui: &mut Ui, rect: Rect, mode: &mut ViewMode) {
                 .on_hover_text("Perspective fret highway (V)");
             ui.selectable_value(mode, ViewMode::Tab2d, "2D Tab")
                 .on_hover_text("Flat tablature view (V)");
+            let has_lyrics = lyrics.is_some();
+            if let Some(show) = lyrics {
+                ui.separator();
+                ui.toggle_value(show, "Lyrics")
+                    .on_hover_text("Show or hide lyrics (L)");
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("Keyboard help", |ui| {
                     ui.label("V   Switch 2D / 3D view");
+                    if has_lyrics {
+                        ui.label("L   Toggle lyrics");
+                    }
                     ui.label("Space   Play / pause");
                     ui.label("← / →   Seek 5 seconds (Shift: 30)");
                     ui.label("Home   Restart");
@@ -636,6 +659,7 @@ mod tests {
                     ui,
                     Rect::from_min_size(pos2(20., 20.), vec2(760., 38.)),
                     &mut mode,
+                    None,
                 );
             });
             output.textures_delta.clear();

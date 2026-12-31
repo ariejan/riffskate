@@ -27,13 +27,26 @@ impl View {
         840. / self.speed
     }
     pub fn paint_3d(&self, p: &Painter, r: Rect, song: &Song, a: &Arrangement) {
+        self.paint_3d_with_lyrics(p, r, song, a, &crate::Lyrics::default());
+    }
+
+    pub fn paint_3d_with_lyrics(
+        &self,
+        p: &Painter,
+        r: Rect,
+        song: &Song,
+        a: &Arrangement,
+        lyrics: &crate::Lyrics,
+    ) {
         let labels = a.tuning.labels(a.instrument);
         if r.width() < 160. || r.height() < 110. || labels.is_empty() {
             return;
         }
         let p = p.with_clip_rect(r);
-        let stage = Stage::new(self, r, a, labels.len());
         glass::backdrop(&p, r);
+        let r = self.lyric_area(&p, r, lyrics);
+        let p = p.with_clip_rect(r);
+        let stage = Stage::new(self, r, a, labels.len());
         stage.road(&p);
         stage.neck(&p, &labels);
         stage.timeline(&p, song);

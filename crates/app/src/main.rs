@@ -213,6 +213,49 @@ mod highway_tests {
         bars: Vec<Pos2>,
     }
 
+    #[test]
+    fn lyrics_stay_above_both_practice_views() {
+        let mut package = feedpak::Package::open(std::path::Path::new(
+            "../../docs/reference/examples/extended.feedpak",
+        ))
+        .unwrap();
+        let lyrics = renderer::Lyrics::new(package.lyrics().unwrap());
+        let song = &package.song;
+        let area = Rect::from_min_size(egui::pos2(0., 185.), vec2(800., 217.));
+        let view = renderer::View {
+            now: song::Position(2.6),
+            speed: 210.,
+            inverted: false,
+        };
+        for paint in [
+            renderer::View::paint_3d_with_lyrics,
+            renderer::View::paint_with_lyrics,
+        ] {
+            let mut frame = egui::Context::default().run_ui(Default::default(), |ui| {
+                paint(
+                    &view,
+                    ui.painter(),
+                    area,
+                    song,
+                    &song.arrangements[0],
+                    &lyrics,
+                );
+            });
+            frame.textures_delta.clear();
+            let cue = frame
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if t.galley.text() == "from feed pak" => Some(t),
+                    _ => None,
+                })
+                .unwrap();
+            let bounds = Rect::from_min_size(cue.pos, cue.galley.size());
+            assert!((bounds.center().x - area.center().x).abs() < 1.);
+            assert!(bounds.top() >= area.top() && bounds.bottom() <= area.top() + 40.);
+        }
+    }
+
     fn frame(song: &song::Song, part: usize, seconds: f64, inverted: bool, speed: f32) -> Frame {
         let ctx = egui::Context::default();
         let mut frame = ctx.run_ui(Default::default(), |ui| {
