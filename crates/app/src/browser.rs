@@ -22,6 +22,8 @@ pub struct Browser {
     favourites_only: bool,
     sort: Sort,
     visible: Option<Vec<usize>>,
+    // Catalog index, independent of the current sort order.
+    selected: Option<usize>,
     covers: HashMap<PathBuf, egui::TextureHandle>,
 }
 
@@ -43,10 +45,49 @@ enum Sort {
 impl Browser {
     pub fn clear_covers(&mut self) {
         self.covers.clear();
+        self.selected = None;
     }
 
     pub fn invalidate(&mut self) {
         self.visible = None;
+    }
+
+    fn navigate(&mut self, ui: &Ui, search: egui::Id) -> (Option<usize>, Option<Action>) {
+        use egui::{Key, Modifiers};
+        if egui::Popup::is_any_open(ui.ctx()) {
+            return (None, None);
+        }
+        let visible = self.visible.as_deref().unwrap_or_default();
+        let mut reveal = None;
+        let mut action = None;
+        ui.input_mut(|input| {
+            let up = input.count_and_consume_key(Modifiers::NONE, Key::ArrowUp);
+            let down = input.count_and_consume_key(Modifiers::NONE, Key::ArrowDown);
+            if up + down > 0 && !visible.is_empty() {
+                let current = self
+                    .selected
+                    .and_then(|index| visible.iter().position(|&i| i == index));
+                let row = if up > 0 {
+                    current.unwrap_or(visible.len()).saturating_sub(up)
+                } else {
+                    (current.map_or(0, |row| row + 1) + down - 1).min(visible.len() - 1)
+                };
+                self.selected = Some(visible[row]);
+                reveal = Some(row);
+            }
+            if let Some(index) = self.selected
+                && input.consume_key(Modifiers::NONE, Key::Enter)
+            {
+                action = Some(Action::Select(index));
+            }
+        });
+        if reveal.is_some() {
+            ui.memory_mut(|m| {
+                m.surrender_focus(search);
+                m.move_focus(egui::FocusDirection::None);
+            });
+        }
+        (reveal, action)
     }
 
     pub fn show(
@@ -56,7 +97,22 @@ impl Browser {
         prefs: &Preferences,
         active: Option<&Path>,
     ) -> Option<Action> {
-        let mut action = None;
+        let search = ui.make_persistent_id("library_search");
+        if !egui::Popup::is_any_open(ui.ctx())
+            && !ui.memory(|m| m.has_focus(search))
+            && ui.input_mut(|input| {
+                if input.consume_key(egui::Modifiers::NONE, egui::Key::Slash) {
+                    input
+                        .events
+                        .retain(|e| !matches!(e, egui::Event::Text(s) if s == "/"));
+                    true
+                } else {
+                    false
+                }
+            })
+        {
+            ui.memory_mut(|m| m.request_focus(search));
+        }
 
         let old_filters = (self.sort, self.favourites_only);
         let mut edited = false;
@@ -64,7 +120,8 @@ impl Browser {
             edited = ui
                 .add(
                     TextEdit::singleline(&mut self.query)
-                        .hint_text("Search title, artist, album or tuning")
+                        .id(search)
+                        .hint_text("Search title, artist, album or tuning  (/)")
                         .desired_width((ui.available_width() - 345.0).max(190.0)),
                 )
                 .changed();
@@ -104,8 +161,13 @@ impl Browser {
                 });
         });
         if edited || old_filters != (self.sort, self.favourites_only) || self.visible.is_none() {
-            self.visible = Some(self.visible_entries(entries, prefs));
+            let visible = self.visible_entries(entries, prefs);
+            if edited || self.selected.is_some_and(|i| !visible.contains(&i)) {
+                self.selected = None;
+            }
+            self.visible = Some(visible);
         }
+        let (reveal, mut action) = self.navigate(ui, search);
         let visible = self.visible.as_deref().unwrap_or_default();
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -146,14 +208,32 @@ impl Browser {
             .auto_shrink([false, false])
             .max_height(ui.available_height())
             .show_rows(ui, ROW_HEIGHT, visible.len(), |ui, range| {
+                // A virtualized row may not have a widget yet.
+                if let Some(row) = reveal {
+                    let step = ROW_HEIGHT + ui.spacing().item_spacing.y;
+                    let top = ui.max_rect().top() + (row as f32 - range.start as f32) * step;
+                    let target =
+                        Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=top + ROW_HEIGHT);
+                    ui.scroll_to_rect(target, None);
+                }
                 for row in range {
                     let index = visible[row];
-                    if let Some(next) = song_row(ui, index, &entries[index], prefs, active, covers)
-                    {
+                    if let Some(next) = song_row(
+                        ui,
+                        index,
+                        &entries[index],
+                        prefs,
+                        active,
+                        covers,
+                        self.selected == Some(index),
+                    ) {
                         action = Some(next);
                     }
                 }
             });
+        if let Some(Action::Select(index)) = action {
+            self.selected = Some(index);
+        }
         action
     }
 
@@ -210,6 +290,7 @@ fn song_row(
     prefs: &Preferences,
     active: Option<&Path>,
     covers: &mut HashMap<PathBuf, egui::TextureHandle>,
+    selected: bool,
 ) -> Option<Action> {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
@@ -261,7 +342,9 @@ fn song_row(
         });
     let hovered = star.hovered() || body.hovered() || preview.hovered();
 
-    let bg = if hovered {
+    let bg = if selected {
+        Color32::from_rgb(22, 65, 68)
+    } else if hovered {
         Color32::from_rgb(39, 57, 55)
     } else if index.is_multiple_of(2) {
         Color32::from_rgb(31, 39, 40)
@@ -270,7 +353,14 @@ fn song_row(
     };
     ui.painter()
         .rect_filled(rect.shrink2(vec2(0.0, 2.0)), 8.0, bg);
-    if hovered {
+    if selected {
+        ui.painter().rect_stroke(
+            rect.shrink2(vec2(0., 2.)),
+            8.,
+            Stroke::new(1.5, MINT),
+            egui::StrokeKind::Inside,
+        );
+    } else if hovered {
         ui.painter().line_segment(
             [
                 pos2(rect.left() + 2.0, rect.top() + 12.0),
@@ -648,6 +738,67 @@ mod tests {
         browser.favourites_only = true;
         prefs.toggle(&entries[1].path);
         assert_eq!(browser.visible_entries(&entries, &prefs), [1]);
+    }
+
+    #[test]
+    fn library_shortcuts_follow_sorted_and_filtered_rows() {
+        use egui::{Event, Key, RawInput};
+        let entries: Vec<_> = (0..20)
+            .rev()
+            .map(|n| {
+                let name = format!("Song {n:02}");
+                entry(&name, "Artist", &name, &[("lead", "Standard")])
+            })
+            .collect();
+        let ctx = egui::Context::default();
+        let mut browser = Browser::default();
+        let mut time = 0.;
+        let mut frame = |key: Option<Key>, text: &str| {
+            time += 0.5;
+            let mut input = RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(800., 400.))),
+                time: Some(time),
+                ..Default::default()
+            };
+            if let Some(key) = key {
+                for pressed in [true, false] {
+                    input.events.push(Event::Key {
+                        key,
+                        pressed,
+                        physical_key: None,
+                        modifiers: Default::default(),
+                        repeat: false,
+                    });
+                }
+            }
+            if !text.is_empty() {
+                input.events.push(Event::Text(text.into()));
+            }
+            let mut action = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                action = browser.show(ui, &entries, &Preferences::default(), None);
+            });
+            output.textures_delta.clear();
+            let last_visible = output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()=="Song 19" && s.clip_rect.contains_rect(t.visual_bounding_rect())));
+            (browser.selected, action, last_visible)
+        };
+        assert_eq!(frame(Some(Key::Enter), "").1, None);
+        assert_eq!(frame(Some(Key::ArrowUp), "").0, Some(0));
+        frame(None, "");
+        assert!(frame(None, "").2);
+        assert_eq!(frame(Some(Key::ArrowDown), "").0, Some(0));
+        assert_eq!(frame(Some(Key::ArrowUp), "").0, Some(1));
+        assert_eq!(frame(Some(Key::Enter), "").1, Some(Action::Select(1)));
+        frame(Some(Key::Slash), "/");
+        assert_eq!(frame(None, "Song 0").0, None);
+        assert_eq!(frame(Some(Key::ArrowDown), "").0, Some(19));
+        assert_eq!(frame(Some(Key::ArrowDown), "").0, Some(18));
+        assert_eq!(frame(Some(Key::Enter), "").1, Some(Action::Select(18)));
+        frame(Some(Key::Slash), "/");
+        frame(None, "zzz");
+        assert_eq!(frame(Some(Key::ArrowDown), "").0, None);
+        assert_eq!(frame(Some(Key::Enter), "").1, None);
+        assert_eq!(browser.query, "Song 0zzz");
     }
 
     #[test]

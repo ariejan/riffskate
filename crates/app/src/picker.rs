@@ -54,6 +54,7 @@ impl Picker {
                 let egui::Event::Key {
                     key,
                     pressed: true,
+                    repeat,
                     modifiers,
                     ..
                 } = event
@@ -67,7 +68,8 @@ impl Picker {
                     Key::ArrowUp => self.part = self.part.saturating_sub(1),
                     Key::ArrowDown => self.part = (self.part + 1).min(count - 1),
                     Key::Enter => {
-                        start = true;
+                        // Holding Enter in the library should only open this screen.
+                        start |= !repeat;
                         return false;
                     }
                     _ => return true,

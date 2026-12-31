@@ -59,7 +59,12 @@ background scan includes subfolders, Feedpak and Sloppak archives, and unpacked
 song folders. Use **Refresh** after adding songs. Expand **Scan issues** to see
 which packages could not be read.
 
-Search by title, artist, album or tuning. Sort by artist, title or tuning, click
+Press **/** to search by title, artist, album or tuning. Use **Down** or **Up**
+to select the first or last result, then move through the list with the arrow
+keys. **Enter** opens the selected song’s arrangement screen. Press **Enter**
+again to start practice.
+
+Sort by artist, title or tuning, click
 a star to favourite a song, and use **Favourites** to show just those songs.
 The library shows a thumbnail from each package’s JPEG or PNG cover when
 available. Click the play button on a row to hear its preview clip. For songs

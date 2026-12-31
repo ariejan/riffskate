@@ -591,33 +591,45 @@ mod tests {
             (vec![ArrowUp, ArrowDown, ArrowDown, Enter], "bass"),
             (vec![ArrowDown, ArrowUp, Enter], "lead"),
         ] {
-            library.page = Page::Arrangement {
-                song: 0,
-                picker: Picker::new(&ctx, &library.entries[0], 0),
-            };
-            for key in keys {
-                let mut selected = None;
-                let input = RawInput {
-                    events: vec![Event::Key {
-                        key,
-                        physical_key: None,
-                        pressed: true,
-                        repeat: false,
-                        modifiers: Default::default(),
-                    }],
-                    ..Default::default()
+            let mut press = |key, release| {
+                let event = |pressed| Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: Default::default(),
                 };
-                let mut frame = ctx.run_ui(input, |ui| {
-                    selected = library.show(ui);
-                });
-                frame.textures_delta.clear();
-                if key == Enter {
-                    assert_eq!(selected, Some((path.into(), Some(expected.into()))));
-                } else {
-                    assert_eq!(selected, None);
+                let mut events = vec![event(true)];
+                if release {
+                    events.push(event(false));
                 }
-                assert!(library.input_settings().enabled);
+                let mut selected = None;
+                let mut frame = ctx.run_ui(
+                    RawInput {
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        selected = library.show(ui);
+                    },
+                );
+                frame.textures_delta.clear();
+                (library.choosing_arrangement(), selected)
+            };
+            assert_eq!(press(ArrowDown, true), (false, None));
+            assert_eq!(press(Enter, false), (true, None));
+            assert_eq!(press(Enter, true), (true, None));
+            for key in keys {
+                if key == Enter {
+                    assert_eq!(
+                        press(key, true),
+                        (false, Some((path.into(), Some(expected.into()))))
+                    );
+                } else {
+                    assert_eq!(press(key, true), (true, None));
+                }
             }
+            assert!(library.input_settings().enabled);
         }
     }
 
