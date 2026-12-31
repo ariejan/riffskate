@@ -11,7 +11,9 @@ Chord names come from the referenced template's `displayName`, falling back
 to `name`. Named handshape spans use the same template lookup.
 
 Manifest tuning, cents and capo win over chart fields. Instrument type wins over
-bass name/id and short tuning heuristics. For legacy packages and bass parts
+bass name/id and short tuning heuristics. FeedForge exports that use `lead` or
+`rhythm` as the manifest type load as guitar parts. Multiple arrangements of
+the same type retain their separate IDs. For legacy packages and bass parts
 inferred from the arrangement name or id, six slots with two trailing zeros and
 no notes or chord notes on the last two strings imply four strings. Extended pitch
 labels assume low B on five-string bass and seven-string guitar, high C added for

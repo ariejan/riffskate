@@ -161,3 +161,36 @@ fn optional_media_uses_checked_archive_paths() {
     drop(pkg);
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn feedforge_guitar_types_preserve_multiple_rhythm_parts() {
+    let manifest = "feedpak_version: 1.19.0
+title: Test
+artist: Test
+duration: 2
+arrangements:
+  - {id: lead, type: lead, file: c.jsonc}
+  - {id: rhythm, type: rhythm, file: c.jsonc}
+  - {id: rhythm-2, type: rhythm, file: c.jsonc}
+  - {id: bass, type: bass, file: c.jsonc}
+  - {id: drums, type: drums, drum_tab: drums.json}
+stems: [{id: full, file: s.wav, default: true}]
+";
+    let path = archive("feedforge", manifest, "s.wav");
+    let song = Package::open(&path).unwrap().song;
+    fs::remove_file(path).unwrap();
+    let parts: Vec<_> = song
+        .arrangements
+        .iter()
+        .map(|a| (a.id.as_str(), a.instrument))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("lead", Instrument::Guitar),
+            ("rhythm", Instrument::Guitar),
+            ("rhythm-2", Instrument::Guitar),
+            ("bass", Instrument::Bass),
+        ]
+    );
+}

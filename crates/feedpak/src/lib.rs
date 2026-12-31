@@ -99,7 +99,7 @@ impl Package {
             if e.drum_tab.is_some()
                 || e.r#type
                     .as_deref()
-                    .is_some_and(|k| !matches!(k, "guitar" | "bass"))
+                    .is_some_and(|k| !matches!(k, "guitar" | "lead" | "rhythm" | "bass"))
             {
                 continue;
             }
