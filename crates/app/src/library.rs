@@ -163,49 +163,62 @@ impl Library {
     }
 
     fn settings(&mut self, ui: &mut Ui) {
+        ui.set_max_width(ui.available_width().min(840.));
         if back_button(ui).clicked() {
             self.back();
         }
-        ui.add_space(16.);
-        ui.horizontal(|ui| {
-            ui.heading("Settings");
+        ui.add_space(8.);
+        ui.heading(RichText::new("Settings").size(26.));
+        ui.spacing_mut().item_spacing.y = 12.;
+        ui.style_mut().override_font_id = Some(egui::FontId::proportional(15.));
+        settings_row(ui, "Preferred arrangement", 32., |ui| {
+            let before = self.prefs.role;
+            ui.horizontal_wrapped(|ui| {
+                for (value, label) in [
+                    (None, "First available"),
+                    (Some(Role::Lead), "Lead"),
+                    (Some(Role::Rhythm), "Rhythm"),
+                    (Some(Role::Bass), "Bass"),
+                ] {
+                    ui.selectable_value(&mut self.prefs.role, value, label);
+                }
+            });
+            if before != self.prefs.role {
+                self.save();
+            }
+            hint(
+                ui,
+                "Saved choices take priority. If this part is missing, use the first available part.",
+            );
+        });
+        settings_row(ui, "Practice display", 20., |ui| {
+            if ui
+                .checkbox(&mut self.prefs.inverse_strings, "Inverse strings")
+                .changed()
+            {
+                self.save();
+            }
+            hint(
+                ui,
+                "Place the lowest string at the top in Highway and Tab. Press I to toggle.",
+            );
+        });
+        settings_row(ui, "Audio input", 32., |ui| {
             if ui.button("Tuner and audio input").clicked() {
                 self.open_tuner();
             }
         });
-        ui.add_space(12.);
-        ui.strong("Preferred arrangement");
-        let before = self.prefs.role;
-        ui.horizontal(|ui| {
-            for (value, label) in [
-                (None, "First available"),
-                (Some(Role::Lead), "Lead"),
-                (Some(Role::Rhythm), "Rhythm"),
-                (Some(Role::Bass), "Bass"),
-            ] {
-                ui.selectable_value(&mut self.prefs.role, value, label);
-            }
+        settings_row(ui, "Songs folder", 20., |ui| {
+            ui.label(self.prefs.root.display().to_string());
+            hint(
+                ui,
+                "Includes Feedpak and Sloppak songs in this folder and its subfolders.",
+            );
+            self.folder_controls(ui);
         });
-        if before != self.prefs.role {
-            self.save();
-        }
-        ui.colored_label(SOFT, "Saved choices for individual songs take priority. If your preferred part is missing, the first available part is used.");
-        ui.add_space(12.);
-        ui.strong("Practice display");
-        if ui
-            .checkbox(&mut self.prefs.inverse_strings, "Inverse strings")
-            .changed()
-        {
-            self.save();
-        }
-        ui.colored_label(SOFT, "Show the lowest string (usually low E) at the top in Highway and Tab. Press I during practice to toggle.");
-        ui.add_space(12.);
-        ui.strong("Songs folder");
-        ui.label(self.prefs.root.display().to_string());
-        ui.colored_label(
-            SOFT,
-            "Riffskate looks for Feedpak and Sloppak songs in this folder and its subfolders.",
-        );
+    }
+
+    fn folder_controls(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let mut folder = None;
             if ui.button("Choose folder…").clicked() {
@@ -363,6 +376,28 @@ impl Library {
     }
 }
 
+fn settings_row(ui: &mut Ui, title: &str, control_height: f32, controls: impl FnOnce(&mut Ui)) {
+    ui.separator();
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(192., control_height),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(192.);
+                ui.label(RichText::new(title).size(16.).color(ACTIVE));
+            },
+        );
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 6.;
+            controls(ui);
+        });
+    });
+}
+
+fn hint(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).size(14.).color(SOFT));
+}
+
 pub fn back_button(ui: &mut Ui) -> egui::Response {
     let id = egui::IdSalt::new("back");
     let icon = egui::Atom::custom(id, egui::Vec2::splat(12.));
@@ -420,6 +455,35 @@ fn picker(ui: &mut Ui, entry: &Entry, part: &mut usize, scoring: &mut bool) -> b
 mod tests {
     use super::*;
     use egui::{Event, Pos2, RawInput, Rect, vec2};
+
+    #[test]
+    fn settings_descriptions_share_a_column_at_minimum_width() {
+        let mut library = Library::with_preferences(Preferences::default(), None);
+        let mut frame = egui::Context::default().run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(736., 500.))),
+                ..Default::default()
+            },
+            |ui| library.settings(ui),
+        );
+        frame.textures_delta.clear();
+        let hints: Vec<_> = frame
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t)
+                    if t.galley.text().starts_with("Saved choices")
+                        || t.galley.text().starts_with("Place the lowest")
+                        || t.galley.text().starts_with("Includes Feedpak") =>
+                {
+                    Some(t.pos.x)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hints.len(), 3);
+        assert!(hints.iter().all(|x| *x == hints[0]));
+    }
 
     #[test]
     fn back_button_uses_plain_text_and_a_drawn_arrow() {

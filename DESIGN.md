@@ -18,6 +18,12 @@ Monospaced frets and times keep digits aligned. Keep titles proportional.
 Draw navigation arrows and favourite stars as vector shapes so they remain
 visible with the bundled fonts.
 
+## Settings and keyboard help
+
+Use mint for section labels and shortcut keys. Align the controls and their
+supporting text in a second column. In Keyboard help, use monospace key names
+and proportional actions. Spell out arrow keys to avoid missing glyphs.
+
 ## Highway studies
 
 [Compare the four concepts](docs/highways.png) or open

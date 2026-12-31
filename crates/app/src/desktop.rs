@@ -562,22 +562,38 @@ fn view_controls(ui: &mut Ui, rect: Rect, mode: &mut ViewMode, lyrics: Option<&m
                     .on_hover_text("Show or hide lyrics (L)");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button("Keyboard help", |ui| {
-                    ui.label("V   Switch 2D / 3D view");
-                    if has_lyrics {
-                        ui.label("L   Toggle lyrics");
-                    }
-                    ui.label("Space   Play / pause");
-                    ui.label("← / →   Seek 5 seconds (Shift: 30)");
-                    ui.label("Home   Restart");
-                    ui.label("↑ / ↓   Volume");
-                    ui.label("− / +   Scroll speed / lookahead");
-                    ui.label("I   Invert strings");
-                    ui.label("F   Fullscreen");
-                    ui.label("Esc   Library");
-                });
+                ui.menu_button("Keyboard help", |ui| keyboard_help(ui, has_lyrics));
             });
         });
+    });
+}
+
+fn keyboard_help(ui: &mut Ui, has_lyrics: bool) {
+    egui::Frame::NONE.inner_margin(8).show(ui, |ui| {
+        egui::Grid::new("shortcuts")
+            .num_columns(2)
+            .spacing(vec2(24., 6.))
+            .min_row_height(20.)
+            .show(ui, |ui| {
+                let mut shortcut = |key: &str, action: &str| {
+                    ui.label(RichText::new(key).monospace().size(14.).color(ACTIVE));
+                    ui.label(RichText::new(action).size(15.).color(TEXT));
+                    ui.end_row();
+                };
+                shortcut("Space", "Play / pause");
+                shortcut("Left / Right", "Seek 5 seconds");
+                shortcut("Shift + Left / Right", "Seek 30 seconds");
+                shortcut("Home", "Return to start");
+                shortcut("Up / Down", "Adjust volume");
+                shortcut("- / +", "Change scroll speed");
+                shortcut("V", "Switch 2D / 3D view");
+                if has_lyrics {
+                    shortcut("L", "Toggle lyrics");
+                }
+                shortcut("I", "Invert strings");
+                shortcut("F", "Toggle fullscreen");
+                shortcut("Esc", "Exit fullscreen or go back");
+            });
     });
 }
 
@@ -679,6 +695,34 @@ mod tests {
         assert!(labels.contains_key("Keyboard help"));
         frame(Some(labels["2D Tab"]));
         assert_eq!(mode, ViewMode::Tab2d);
+    }
+
+    #[test]
+    fn shortcuts_align_and_fit_below_the_toolbar() {
+        let ctx = egui::Context::default();
+        for lyrics in [true, false] {
+            let mut frame = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400., 350.))),
+                    ..Default::default()
+                },
+                |ui| keyboard_help(ui, lyrics),
+            );
+            frame.textures_delta.clear();
+            let labels: std::collections::HashMap<_, _> = frame
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Text(t) => Some((t.galley.text(), t.pos)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(labels.contains_key("Toggle lyrics"), lyrics);
+            assert_eq!(labels["Left / Right"].x, labels["Up / Down"].x);
+            assert_eq!(labels["Seek 5 seconds"].x, labels["Adjust volume"].x);
+            assert_eq!(labels["Play / pause"].x, labels["Seek 30 seconds"].x);
+            assert!(labels["Esc"].y < 320.);
+        }
     }
 
     #[test]
