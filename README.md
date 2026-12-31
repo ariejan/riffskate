@@ -89,6 +89,7 @@ so moving or renaming a package gives it a fresh entry. Song files stay untouche
 ## Tuner and practice scoring
 
 Open **Tuner** from the library or **Tuner and audio input** in Settings.
+The back button and **Esc** return to the page you opened it from.
 Choose an input device and the channel your instrument is plugged into
 (channel 1 by default). Click **Start listening** and allow microphone access
 if prompted. Pluck one string at a time. The tuner shows the closest note,

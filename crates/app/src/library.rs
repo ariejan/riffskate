@@ -13,12 +13,18 @@ use std::{
 
 type Scan = (Vec<Entry>, Vec<String>);
 
+#[derive(Clone, Copy)]
+enum TunerOrigin {
+    Library,
+    Settings,
+}
+
 #[derive(Default)]
 enum Page {
     #[default]
     Songs,
     Settings,
-    Tuner(Box<crate::tuner::Tuner>),
+    Tuner(Box<crate::tuner::Tuner>, TunerOrigin),
     Arrangement {
         song: usize,
         part: usize,
@@ -88,11 +94,11 @@ impl Library {
         }
     }
 
-    fn open_tuner(&mut self) {
+    fn open_tuner(&mut self, origin: TunerOrigin) {
         self.stop_preview();
         let mut tuner = crate::tuner::Tuner::default();
         tuner.refresh();
-        self.page = Page::Tuner(Box::new(tuner));
+        self.page = Page::Tuner(Box::new(tuner), origin);
     }
 
     pub fn preferred_role(&self) -> Option<Role> {
@@ -100,6 +106,14 @@ impl Library {
     }
 
     pub fn back(&mut self) {
+        if matches!(self.page, Page::Tuner(_, TunerOrigin::Settings)) {
+            self.page = Page::Settings;
+        } else {
+            self.show_songs();
+        }
+    }
+
+    pub fn show_songs(&mut self) {
         self.stop_preview();
         self.page = Page::Songs;
     }
@@ -163,14 +177,10 @@ impl Library {
     }
 
     fn settings(&mut self, ui: &mut Ui) {
-        ui.set_max_width(ui.available_width().min(840.));
         if back_button(ui).clicked() {
             self.back();
         }
-        ui.add_space(8.);
-        ui.heading(RichText::new("Settings").size(26.));
-        ui.spacing_mut().item_spacing.y = 12.;
-        ui.style_mut().override_font_id = Some(egui::FontId::proportional(15.));
+        settings_heading(ui, "Settings");
         settings_row(ui, "Preferred arrangement", 32., |ui| {
             let before = self.prefs.role;
             ui.horizontal_wrapped(|ui| {
@@ -205,7 +215,7 @@ impl Library {
         });
         settings_row(ui, "Audio input", 32., |ui| {
             if ui.button("Tuner and audio input").clicked() {
-                self.open_tuner();
+                self.open_tuner(TunerOrigin::Settings);
             }
         });
         settings_row(ui, "Songs folder", 20., |ui| {
@@ -254,8 +264,12 @@ impl Library {
             ui.colored_label(egui::Color32::LIGHT_RED, message);
         }
         match self.page {
-            Page::Tuner(ref mut tuner) => {
-                if back_button(ui).clicked() {
+            Page::Tuner(ref mut tuner, origin) => {
+                let destination = match origin {
+                    TunerOrigin::Library => "Library",
+                    TunerOrigin::Settings => "Settings",
+                };
+                if back_to(ui, destination).clicked() {
                     self.back();
                     return None;
                 }
@@ -305,7 +319,7 @@ impl Library {
                     self.page = Page::Settings;
                 }
                 if ui.button("Tuner").clicked() {
-                    self.open_tuner();
+                    self.open_tuner(TunerOrigin::Library);
                 }
                 if ui
                     .add_enabled(self.pending.is_none(), egui::Button::new("Refresh"))
@@ -376,7 +390,20 @@ impl Library {
     }
 }
 
-fn settings_row(ui: &mut Ui, title: &str, control_height: f32, controls: impl FnOnce(&mut Ui)) {
+pub(crate) fn settings_heading(ui: &mut Ui, title: &str) {
+    ui.set_max_width(ui.available_width().min(840.));
+    ui.add_space(8.);
+    ui.heading(RichText::new(title).size(26.));
+    ui.spacing_mut().item_spacing.y = 12.;
+    ui.style_mut().override_font_id = Some(egui::FontId::proportional(15.));
+}
+
+pub(crate) fn settings_row(
+    ui: &mut Ui,
+    title: &str,
+    control_height: f32,
+    controls: impl FnOnce(&mut Ui),
+) {
     ui.separator();
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(
@@ -394,14 +421,18 @@ fn settings_row(ui: &mut Ui, title: &str, control_height: f32, controls: impl Fn
     });
 }
 
-fn hint(ui: &mut Ui, text: &str) {
+pub(crate) fn hint(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).size(14.).color(SOFT));
 }
 
 pub fn back_button(ui: &mut Ui) -> egui::Response {
+    back_to(ui, "Library")
+}
+
+fn back_to(ui: &mut Ui, destination: &str) -> egui::Response {
     let id = egui::IdSalt::new("back");
     let icon = egui::Atom::custom(id, egui::Vec2::splat(12.));
-    let button = egui::Button::new((icon, "Library")).atom_ui(ui);
+    let button = egui::Button::new((icon, destination)).atom_ui(ui);
     if let Some(rect) = button.rect(id) {
         let c = rect.center();
         let stroke = egui::Stroke::new(1.6, ui.visuals().text_color());
@@ -483,6 +514,61 @@ mod tests {
             .collect();
         assert_eq!(hints.len(), 3);
         assert!(hints.iter().all(|x| *x == hints[0]));
+    }
+
+    #[test]
+    fn tuner_back_button_returns_to_its_entry_page() {
+        for (origin, label) in [
+            (TunerOrigin::Settings, "Settings"),
+            (TunerOrigin::Library, "Library"),
+        ] {
+            let ctx = egui::Context::default();
+            let mut library = Library::with_preferences(Preferences::default(), None);
+            library.scanned = true;
+            library.page = Page::Tuner(Box::default(), origin);
+            let mut render = |events| {
+                let mut frame = ctx.run_ui(
+                    RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(736., 436.))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        library.show(ui);
+                    },
+                );
+                frame.textures_delta.clear();
+                frame.shapes
+            };
+            let shapes = render(vec![]);
+            let position = |label: &str| {
+                shapes
+                    .iter()
+                    .find_map(|s| match &s.shape {
+                        egui::Shape::Text(t) if t.galley.text() == label => {
+                            Some(t.visual_bounding_rect())
+                        }
+                        _ => None,
+                    })
+                    .unwrap()
+            };
+            assert!((position("Input device").left() - position("Input delay").left()).abs() < 1.);
+            let pos = position(label).center();
+            let mut events = vec![Event::PointerMoved(pos)];
+            for pressed in [true, false] {
+                events.push(Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+            }
+            render(events);
+            assert!(matches!(
+                (origin, library.page),
+                (TunerOrigin::Settings, Page::Settings) | (TunerOrigin::Library, Page::Songs)
+            ));
+        }
     }
 
     #[test]

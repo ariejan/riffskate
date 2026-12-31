@@ -212,7 +212,7 @@ impl Desktop {
         };
         self.error.clear();
         self.session = None;
-        self.library.back();
+        self.library.show_songs();
         let (tx, rx) = mpsc::channel();
         self.loading = Some(rx);
         let ctx = ctx.clone();

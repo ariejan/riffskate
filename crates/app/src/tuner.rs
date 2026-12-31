@@ -1,7 +1,11 @@
 //! Input is only opened for the tuner or an opted-in practice session.
-use crate::{detection, scoring::Score};
+use crate::{
+    detection,
+    library::{hint, settings_heading, settings_row},
+    scoring::Score,
+};
 use audio::Input;
-use eframe::egui::{self, Align2, FontId, RichText, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, FontId, Stroke, Ui, pos2, vec2};
 use renderer::{ACTIVE, LINE, SOFT, TEXT};
 use serde::{Deserialize, Serialize};
 use song::{Arrangement, Position};
@@ -77,37 +81,66 @@ impl Tuner {
     }
 
     pub fn show(&mut self, ui: &mut Ui, settings: &mut InputSettings) {
-        ui.heading("Tuner");
-        ui.colored_label(SOFT,"Play one string at a time. Use headphones or a direct instrument input to keep the song out of the microphone.");
+        settings_heading(ui, "Tuner and audio input");
         let before = settings.clone();
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("input-device")
-                .width(275.)
-                .truncate()
-                .selected_text(settings.device.as_deref().unwrap_or("System default input"))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut settings.device, None, "System default input");
-                    for name in &self.devices {
-                        ui.selectable_value(&mut settings.device, Some(name.clone()), name);
-                    }
-                });
+        settings_row(ui, "Input device", 32., |ui| {
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt("input-device")
+                    .width(275.)
+                    .truncate()
+                    .selected_text(settings.device.as_deref().unwrap_or("System default input"))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut settings.device, None, "System default input");
+                        for name in &self.devices {
+                            ui.selectable_value(&mut settings.device, Some(name.clone()), name);
+                        }
+                    });
+                if ui.button("Refresh inputs").clicked() {
+                    self.refresh();
+                }
+            });
+        });
+        settings_row(ui, "Input channel", 32., |ui| {
             let mut channel = settings.channel.saturating_add(1);
-            ui.label("Channel");
             if ui
                 .add(egui::DragValue::new(&mut channel).range(1..=256))
                 .changed()
             {
                 settings.channel = channel - 1;
             }
-            if ui.button("Refresh inputs").clicked() {
-                self.refresh();
-            }
         });
         if before.device != settings.device || before.channel != settings.channel {
             self.listener = None;
             self.error = None;
         }
-        ui.horizontal_wrapped(|ui| {
+        settings_row(ui, "Tuner", 32., |ui| self.tuning_controls(ui, settings));
+        settings_row(ui, "Practice scoring", 20., |ui| {
+            ui.checkbox(&mut settings.enabled, "Score during practice");
+            hint(
+                ui,
+                "Use headphones or a direct input to keep the song out of the microphone.",
+            );
+        });
+        settings_row(ui, "Input delay", 32., |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::DragValue::new(&mut settings.latency_ms)
+                        .range(0..=500)
+                        .suffix(" ms"),
+                );
+                hint(ui, "Adjust scoring for your input device’s latency.");
+            });
+        });
+    }
+
+    fn tuning_controls(&mut self, ui: &mut Ui, settings: &InputSettings) {
+        if self.listener.as_ref().is_some_and(|l| l.input.failed()) {
+            self.listener = None;
+            self.error = Some(
+                "Audio input stopped. Reconnect your device and start listening again.".into(),
+            );
+        }
+        ui.horizontal(|ui| {
             if self.listener.is_some() {
                 if ui.button("Stop listening").clicked() {
                     self.listener = None;
@@ -119,21 +152,12 @@ impl Tuner {
                     Err(e) => self.error = Some(format!("{e:#}")),
                 }
             }
-            ui.checkbox(&mut settings.enabled, "Score during practice");
-            ui.label("Input delay");
-            ui.add(
-                egui::DragValue::new(&mut settings.latency_ms)
-                    .range(0..=500)
-                    .suffix(" ms"),
-            )
-            .on_hover_text("Subtract extra interface latency from the scoring position.");
+            hint(ui, "A4 = 440 Hz");
         });
-        if self.listener.as_ref().is_some_and(|l| l.input.failed()) {
-            self.listener = None;
-            self.error = Some(
-                "Audio input stopped. Reconnect your device and start listening again.".into(),
-            );
-        }
+        hint(
+            ui,
+            "Play one string at a time to check pitch and input level.",
+        );
         if let Some(message) = &self.error {
             ui.colored_label(egui::Color32::LIGHT_RED, message);
         }
@@ -155,12 +179,6 @@ impl Tuner {
                         "Input level"
                     }),
             );
-        } else {
-            ui.add_space(20.);
-            ui.vertical_centered(|ui| {
-                ui.label(RichText::new("A4 = 440 Hz").size(23.).color(SOFT));
-                ui.label("Start listening to check your pitch and input level.");
-            });
         }
     }
 }
