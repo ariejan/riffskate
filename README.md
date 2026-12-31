@@ -140,7 +140,10 @@ arrangement and current score.
 
 ### 3D Highway
 
-Read fret numbers below the neck. Match each block’s colour and height to
+![Polar Glass highway with a synthetic guitar passage](docs/polar-glass.png)
+
+Read fret numbers below the neck. Larger blocks also show the starting fret
+until a slide begins. Match each block’s colour and height to
 the labelled strings. **A bar across the highlighted frets means play the
 string open.** An × marks a muted note.
 

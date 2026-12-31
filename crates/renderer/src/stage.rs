@@ -2,6 +2,7 @@
 mod camera;
 mod focus;
 mod gem;
+mod glass;
 
 use egui::{
     Align2, Color32 as Color, FontId, Painter, Pos2, Rect, Shape, Stroke, Tooltip, pos2, vec2,
@@ -32,6 +33,7 @@ impl View {
         }
         let p = p.with_clip_rect(r);
         let stage = Stage::new(self, r, a, labels.len());
+        glass::backdrop(&p, r);
         stage.road(&p);
         stage.neck(&p, &labels);
         stage.timeline(&p, song);
@@ -142,23 +144,16 @@ impl<'a> Stage<'a> {
         for col in self.columns() {
             let x = (col as f32).max(self.window.left);
             let end = (col as f32 + 1.).min(self.window.right);
-            let fill = match col {
-                0 => Color::from_rgb(32, 54, 59),
-                3 | 5 | 7 | 9 | 12 | 15 | 17 | 19 | 21 | 24 => Color::from_rgb(40, 49, 60),
-                _ => Color::from_rgb(31, 38, 47),
-            };
-            p.add(Shape::convex_polygon(
-                vec![floor(x, 0.), floor(x, 1.), floor(end, 1.), floor(end, 0.)],
-                fill,
-                Stroke::NONE,
-            ));
+            glass::gradient(
+                p,
+                [floor(x, 1.), floor(end, 1.)],
+                [floor(x, 0.), floor(end, 0.)],
+                Color::from_rgb(35, 96, 122),
+                Color::from_rgb(8, 21, 42),
+            );
         }
         // The two elevated rails carry the measure and chord cues at string height.
         for x in [self.window.left, self.window.right] {
-            p.line_segment(
-                [floor(x, 1.), floor(x, 0.)],
-                Stroke::new(2., ACTIVE.gamma_multiply(0.65)),
-            );
             let rail = |z| self.project(x, self.neck.height(), z);
             p.add(Shape::convex_polygon(
                 vec![floor(x, 0.), rail(0.), rail(1.), floor(x, 1.)],
@@ -174,7 +169,7 @@ impl<'a> Stage<'a> {
             let x = col as f32;
             p.line_segment(
                 [floor(x, 1.), floor(x, 0.)],
-                Stroke::new(1., Color::from_white_alpha(32)),
+                Stroke::new(2., Color::from_black_alpha(128)),
             );
         }
         let mut at = self.view.now;
@@ -190,6 +185,13 @@ impl<'a> Stage<'a> {
             at = anchor.at;
         }
         self.highlight(p, at, near, 1.);
+        for x in [self.window.left, self.window.right] {
+            glass::light(
+                p,
+                [floor(x, 1.), floor(x, 0.)],
+                Color::from_rgb(137, 255, 242),
+            );
+        }
     }
 
     fn timeline(&self, p: &Painter, song: &Song) {
@@ -203,7 +205,7 @@ impl<'a> Stage<'a> {
             let left = floor(self.window.left, z);
             let stroke = if let Some(number) = beat.measure {
                 p.text(
-                    self.project(self.window.left, self.neck.height(), z) - vec2(9., 0.),
+                    self.project(self.window.left, self.neck.height(), z) - vec2(9., 8.),
                     Align2::RIGHT_CENTER,
                     number,
                     FontId::monospace(13.),
@@ -223,7 +225,7 @@ impl<'a> Stage<'a> {
             let left = floor(self.window.left, z);
             p.line_segment([left, floor(edge, z)], Stroke::new(1.5, ACTIVE));
             p.text(
-                self.project(self.window.left, self.neck.height(), z) - vec2(9., 10.),
+                self.project(self.window.left, self.neck.height(), z) - vec2(9., 16.),
                 Align2::RIGHT_BOTTOM,
                 &section.name,
                 FontId::proportional(14.),
@@ -234,7 +236,24 @@ impl<'a> Stage<'a> {
 
     fn neck(&self, p: &Painter, labels: &[&str]) {
         let r = self.neck;
-        p.rect_filled(r, 0, Color::from_black_alpha(112));
+        let hand = self.focus(self.view.now);
+        glass::gradient(
+            p,
+            [r.left_top(), r.right_top()],
+            [r.left_bottom(), r.right_bottom()],
+            Color::from_rgba_unmultiplied(6, 21, 35, 222),
+            Color::from_rgba_unmultiplied(4, 16, 30, 192),
+        );
+        p.hline(
+            r.x_range(),
+            r.top(),
+            Stroke::new(1., Color::from_white_alpha(78)),
+        );
+        p.rect_filled(
+            Rect::from_min_size(r.left_bottom(), vec2(r.width(), 32.)),
+            0,
+            Color::from_rgb(6, 10, 19),
+        );
         let spacing = r.width() / self.window.width();
         let frets = p.with_clip_rect(Rect::from_min_max(r.min, pos2(r.right(), r.bottom() + 32.)));
         for col in self.columns() {
@@ -270,12 +289,16 @@ impl<'a> Stage<'a> {
                     center,
                     Align2::CENTER_CENTER,
                     col,
-                    FontId::monospace(15.),
-                    TEXT,
+                    FontId::monospace(16.),
+                    if (hand.left..hand.right).contains(&(col as f32 + 0.5)) {
+                        ACTIVE
+                    } else {
+                        TEXT
+                    },
                 );
             }
         }
-        p.hline(r.x_range(), r.bottom(), Stroke::new(2., TEXT));
+
         for (i, label) in labels.iter().enumerate() {
             let y = self.project(self.window.left, self.elevation(i), 0.).y;
             let color = COLORS[i];
@@ -289,20 +312,19 @@ impl<'a> Stage<'a> {
                 y,
                 Stroke::new(1.8 - i as f32 * 0.12, color.gamma_multiply(0.8)),
             );
-            for (x, align) in [
-                (r.left() - 9., Align2::RIGHT_CENTER),
-                (r.right() + 9., Align2::LEFT_CENTER),
-            ] {
+            let lane = r.height() / self.strings as f32;
+            for x in [r.left() - 19., r.right() + 19.] {
+                let badge = Rect::from_center_size(pos2(x, y), vec2(29., (lane * 0.88).min(30.)));
+                p.rect_filled(badge, 5., Color::from_rgb(5, 11, 23));
                 p.text(
-                    pos2(x, y),
-                    align,
+                    badge.center(),
+                    Align2::CENTER_CENTER,
                     label,
-                    FontId::monospace((r.height() / self.strings as f32 * 0.72).clamp(9., 18.)),
+                    FontId::monospace((lane * 0.72).clamp(9., 18.)),
                     color,
                 );
             }
         }
-        let hand = self.focus(self.view.now);
         let left = self.project(hand.left, 0., 0.).x;
         let right = self.project(hand.right, 0., 0.).x;
         for (l, r_edge) in [(r.left(), left), (right, r.right())] {
@@ -312,6 +334,7 @@ impl<'a> Stage<'a> {
                 Color::from_black_alpha(136),
             );
         }
+        glass::light(p, [r.left_bottom(), r.right_bottom()], TEXT);
         for x in [left, right] {
             frets.vline(x, r.y_range(), Stroke::new(2.5, ACTIVE));
         }
@@ -392,7 +415,7 @@ impl<'a> Stage<'a> {
             .collect();
         visible.sort_by(|a, b| b.1.total_cmp(&a.1));
         let height = (self.neck.height() / self.strings as f32 * 0.76)
-            .min(self.neck.width() / self.window.width() * 0.56)
+            .min(self.neck.width() / self.window.width() * 0.51)
             .clamp(9., 28.);
         let pointer = p
             .ctx()
@@ -464,14 +487,19 @@ impl<'a> Stage<'a> {
             if end > z {
                 let far = end.min(1.);
                 let tip = self.project(col(far), h, far);
-                let width = vec2(size(z) * 0.23, 0.);
-                let taper = vec2(size(far) * 0.23, 0.);
+                let width = vec2(size(z) * 0.39, 0.);
+                let taper = vec2(size(far) * 0.39, 0.);
                 p.add(Shape::convex_polygon(
                     vec![trail - width, tip - taper, tip + taper, trail + width],
-                    color.gamma_multiply(0.63),
+                    color.gamma_multiply(0.42),
                     Stroke::NONE,
                 ));
-                p.line_segment([trail, tip], Stroke::new(1.5, color));
+                for sign in [-1., 1.] {
+                    p.line_segment(
+                        [trail + width * sign, tip + taper * sign],
+                        Stroke::new(1.3, color),
+                    );
+                }
             }
             let rect = gem::paint(p, center, size(z), color, note, active, open_width);
             if pointer.is_some_and(|at| rect.contains(at)) {
@@ -507,7 +535,7 @@ mod tests {
     use song::{Instrument, StringIndex, Tuning};
 
     #[test]
-    fn projected_open_bars_and_unlabelled_blocks_preserve_technique_marks() {
+    fn projected_open_bars_and_numbered_blocks_preserve_technique_marks() {
         let ctx = egui::Context::default();
         let view = View {
             now: Position(0.),
@@ -566,7 +594,7 @@ mod tests {
                 _ => {}
             }
         }
-        assert_eq!(labels, ["×", "m"]);
+        assert_eq!(labels, ["×", "12", "m"]);
         assert_eq!(bars.len(), 2);
         for (bar, (z, first, width)) in bars.iter().zip([(1., 10., 5.), (0., 3., 4.)]) {
             let left = stage.project(first, stage.elevation(1), z);

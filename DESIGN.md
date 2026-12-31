@@ -23,5 +23,7 @@ visible with the bundled fonts.
 [Compare the four concepts](docs/highways.png) or open
 [the standalone gallery](docs/highways.html) locally. Click a study to enlarge
 it, switch with 1–4 and press Esc to return to the grid. Each study shows the
-same synthetic passage. The mock-ups explore materials and contrast only.
-The practice renderer is unchanged.
+same synthetic passage. The practice renderer uses [Polar Glass](docs/polar-glass.png). Keep the
+sky and ridges fixed as the camera moves. Light the outside rails in cyan
+and the hand position in mint. Draw the timing line in ivory. Use the same
+projection for the glass lanes, notes and trails.

@@ -235,15 +235,13 @@ mod highway_tests {
                 egui::Shape::Text(t) => result
                     .labels
                     .push((t.galley.text().to_owned(), t.pos + t.galley.size() * 0.5)),
+                // Each glass block has one outlined rim, including during slides.
+                egui::Shape::Rect(rect) if rect.stroke.width > 0. => {
+                    result.blocks.push(rect.rect.center());
+                }
                 egui::Shape::Path(path) => {
                     let bounds = Rect::from_points(&path.points);
                     match path.points.as_slice() {
-                        // The front face tapers slightly at the bottom.
-                        [a, b, c, d]
-                            if a.y == b.y && c.y == d.y && a.x < d.x && b.x > c.x && a.y < d.y =>
-                        {
-                            result.blocks.push(bounds.center())
-                        }
                         [a, b, _, d, _, _] if a.y == d.y && a.y > b.y && a.x < d.x => {
                             result.bars.push(bounds.center())
                         }
