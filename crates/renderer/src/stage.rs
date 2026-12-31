@@ -1,5 +1,6 @@
 //! A fret is a column, string height is elevation, and time is distance from the neck.
 mod camera;
+mod focus;
 mod gem;
 
 use egui::{
@@ -15,6 +16,7 @@ struct Stage<'a> {
     view: &'a View,
     neck: Rect,
     window: camera::Window,
+    positions: std::borrow::Cow<'a, [song::Anchor]>,
     strings: usize,
     horizon: f32,
 }
@@ -59,7 +61,7 @@ fn destination(note: &Note) -> u8 {
 }
 
 impl<'a> Stage<'a> {
-    fn new(view: &'a View, r: Rect, a: &Arrangement, strings: usize) -> Self {
+    fn new(view: &'a View, r: Rect, a: &'a Arrangement, strings: usize) -> Self {
         let width = r.width() - 2. * (r.width() * 0.06).clamp(34., 80.);
         let height = (r.height() * 0.34).min(strings as f32 * 38.);
         let bottom = r.bottom() - 32.;
@@ -73,6 +75,7 @@ impl<'a> Stage<'a> {
             view,
             neck,
             window: camera::window(view, a),
+            positions: focus::positions(a),
             strings,
             horizon,
         }
@@ -104,6 +107,34 @@ impl<'a> Stage<'a> {
 
     fn columns(&self) -> std::ops::Range<usize> {
         self.window.left.floor() as usize..self.window.right.ceil() as usize
+    }
+
+    fn focus(&self, time: Position) -> camera::Window {
+        focus::at(&self.positions, time, self.window)
+    }
+
+    fn highlight(&self, p: &Painter, at: Position, near: f32, far: f32) {
+        let hand = self.focus(at);
+        let floor = |x, z| self.project(x, 0., z);
+        for (l, r, color) in [
+            (self.window.left, hand.left, Color::from_black_alpha(112)),
+            (hand.left, hand.right, ACTIVE.gamma_multiply(0.09)),
+            (hand.right, self.window.right, Color::from_black_alpha(112)),
+        ] {
+            if l < r {
+                p.add(Shape::convex_polygon(
+                    vec![floor(l, near), floor(l, far), floor(r, far), floor(r, near)],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        for x in [hand.left, hand.right] {
+            p.line_segment(
+                [floor(x, near), floor(x, far)],
+                Stroke::new(2., ACTIVE.gamma_multiply(0.85)),
+            );
+        }
     }
 
     fn road(&self, p: &Painter) {
@@ -146,6 +177,19 @@ impl<'a> Stage<'a> {
                 Stroke::new(1., Color::from_white_alpha(32)),
             );
         }
+        let mut at = self.view.now;
+        let mut near = 0.;
+        let start = self.positions.partition_point(|a| a.at <= at);
+        for anchor in &self.positions[start..] {
+            let far = self.depth(anchor.at);
+            if far >= 1. {
+                break;
+            }
+            self.highlight(p, at, near, far);
+            near = far;
+            at = anchor.at;
+        }
+        self.highlight(p, at, near, 1.);
     }
 
     fn timeline(&self, p: &Painter, song: &Song) {
@@ -258,6 +302,19 @@ impl<'a> Stage<'a> {
                 );
             }
         }
+        let hand = self.focus(self.view.now);
+        let left = self.project(hand.left, 0., 0.).x;
+        let right = self.project(hand.right, 0., 0.).x;
+        for (l, r_edge) in [(r.left(), left), (right, r.right())] {
+            frets.rect_filled(
+                Rect::from_min_max(pos2(l, r.top()), pos2(r_edge, r.bottom() + 32.)),
+                0,
+                Color::from_black_alpha(136),
+            );
+        }
+        for x in [left, right] {
+            frets.vline(x, r.y_range(), Stroke::new(2.5, ACTIVE));
+        }
     }
 
     fn cues(&self, p: &Painter, a: &Arrangement) {
@@ -292,16 +349,22 @@ impl<'a> Stage<'a> {
             {
                 name(z, label);
             }
-            let mut cols = chord.notes.iter().map(|n| n.fret);
-            if let Some(first) = cols.next() {
-                let (lo, hi) = cols.fold((first, first), |(lo, hi), f| (lo.min(f), hi.max(f)));
+            let hand = self.focus(chord.at);
+            let bounds = chord
+                .notes
+                .iter()
+                .map(|note| {
+                    if open_string(note) {
+                        (hand.left, hand.right)
+                    } else {
+                        let x = f32::from(note.fret);
+                        (x, x + 1.)
+                    }
+                })
+                .reduce(|(l, r), (x, y)| (l.min(x), r.max(y)));
+            if let Some((l, r)) = bounds {
                 let corner = |x, h| self.project(x, h, z);
                 let h = self.neck.height();
-                let (l, r) = if chord.notes.iter().any(open_string) {
-                    (self.window.left, self.window.right)
-                } else {
-                    (f32::from(lo), f32::from(hi) + 1.)
-                };
                 p.line_segment(
                     [corner(r, h), right(z)],
                     Stroke::new(1., Color::from_white_alpha(60)),
@@ -343,9 +406,11 @@ impl<'a> Stage<'a> {
             let h = self.elevation(string);
             let target = destination(note);
             let open = open_string(note) && (target == 0 || start >= 0.);
+            let hand = self.focus(if active { self.view.now } else { note.at });
+            let middle = (hand.left + hand.right) * 0.5;
             // A slide starts at the nut even when the attack spans the neck.
             let x = if open && target == 0 {
-                (self.window.left + self.window.right) * 0.5
+                middle
             } else {
                 f32::from(note.fret) + 0.5
             };
@@ -359,11 +424,7 @@ impl<'a> Stage<'a> {
             };
             let size = |depth| (height * Self::scale(depth)).max(9.);
             let trail = self.project(col(z), h, z);
-            let attack = if open {
-                (self.window.left + self.window.right) * 0.5
-            } else {
-                col(z)
-            };
+            let attack = if open { middle } else { col(z) };
             let center = self.project(attack, h, z);
             let base = self.project(attack, 0., z);
             if active && !open {
@@ -376,10 +437,13 @@ impl<'a> Stage<'a> {
                     2.,
                     color.gamma_multiply(0.13),
                 );
-                p.hline(self.neck.x_range(), center.y, Stroke::new(2.5, color));
+                let left = self.project(hand.left, 0., 0.).x.min(center.x - half);
+                let right = self.project(hand.right, 0., 0.).x.max(center.x + half);
+                p.hline(left..=right, center.y, Stroke::new(2.5, color));
             }
-            let open_width = open.then(|| self.neck.width() * Self::scale(z));
-            // Open strings land at both rails, without indicating a fret.
+            let open_width = open
+                .then(|| hand.width() / self.window.width() * self.neck.width() * Self::scale(z));
+            // Open strings land at both hand-position boundaries, without indicating a fret.
             if let Some(width) = open_width {
                 for side in [-0.5, 0.5] {
                     let offset = vec2(width * side, 0.);
@@ -474,7 +538,18 @@ mod tests {
                 note(2., 0, vec![Technique::Mute]),
             ],
             chords: vec![],
-            anchors: vec![],
+            anchors: vec![
+                song::Anchor {
+                    at: Position(0.),
+                    fret: 3,
+                    width: 4,
+                },
+                song::Anchor {
+                    at: Position(2.),
+                    fret: 10,
+                    width: 5,
+                },
+            ],
             handshapes: vec![],
         };
         let stage = Stage::new(&view, r, &a, 6);
@@ -493,11 +568,15 @@ mod tests {
         }
         assert_eq!(labels, ["×", "m"]);
         assert_eq!(bars.len(), 2);
-        for (bar, z) in bars.iter().zip([1., 0.]) {
-            let left = stage.project(stage.window.left, stage.elevation(1), z);
+        for (bar, (z, first, width)) in bars.iter().zip([(1., 10., 5.), (0., 3., 4.)]) {
+            let left = stage.project(first, stage.elevation(1), z);
             assert!((bar.left() - left.x).abs() < 0.01);
             assert!((bar.center().y - left.y).abs() < 0.01);
-            assert!((bar.width() - stage.neck.width() * Stage::scale(z)).abs() < 0.01);
+            assert!(
+                (bar.width() - width * stage.neck.width() / stage.window.width() * Stage::scale(z))
+                    .abs()
+                    < 0.01
+            );
         }
     }
 }

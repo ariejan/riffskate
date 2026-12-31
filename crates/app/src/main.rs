@@ -326,7 +326,17 @@ mod highway_tests {
                 .all(|p| (p.x - fret_two).abs() < 1. && p.y > 300.)
         );
         assert_eq!(chord.bars.len(), 1);
-        assert!((chord.bars[0].x - 500.).abs() < 1. && chord.bars[0].y > 300.);
+        // The bar spans frets 1–4, centred on the wire between 2 and 3.
+        let fret_three = chord
+            .labels
+            .iter()
+            .find(|(label, p)| label == "3" && p.y > 468.)
+            .unwrap()
+            .1
+            .x;
+        assert!(
+            (chord.bars[0].x - (fret_two + fret_three) / 2.).abs() < 1. && chord.bars[0].y > 300.
+        );
         assert!(
             frame(&song, 0, 3.2, false, 210.)
                 .labels
@@ -347,6 +357,11 @@ mod highway_tests {
         let a = &mut song.arrangements[0];
         a.notes.clear();
         // Keep the fixture's open chord at 2.5 seconds, then jump up the neck.
+        a.anchors.push(song::Anchor {
+            at: song::Position(8.),
+            fret: 17,
+            width: 5,
+        });
         for fret in [17, 21] {
             a.notes.push(song::Note {
                 at: song::Position(10.),

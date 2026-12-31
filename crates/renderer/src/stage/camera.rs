@@ -66,6 +66,20 @@ pub(super) fn window(view: &View, a: &Arrangement) -> Window {
     let ahead = f64::from(view.lookahead_seconds());
     // Include fret 24 as the usual upper bound unless the chart goes higher.
     let mut limit = 25_f32;
+    for (i, anchor) in a.anchors.iter().enumerate() {
+        let left = f32::from(anchor.fret);
+        let right = left + f32::from(anchor.width);
+        limit = limit.max(right);
+        let end = a.anchors.get(i + 1).map_or(f64::INFINITY, |next| next.at.0);
+        let start = if i == 0 {
+            f64::NEG_INFINITY
+        } else {
+            anchor.at.0
+        };
+        for sample in &mut samples {
+            sample.include(start, end, ahead, Window { left, right });
+        }
+    }
     for note in notes(a) {
         let start = note.at.0;
         let end = start + note.sustain.as_secs_f64();
@@ -133,6 +147,41 @@ mod tests {
             anchors: vec![],
             handshapes: vec![],
         }
+    }
+
+    #[test]
+    fn inferred_positions_follow_fretted_attacks_and_rewind() {
+        use super::super::focus;
+        let mut a = passage();
+        a.notes[2].fret = 0;
+        a.notes[2].techniques.clear();
+        let positions = focus::positions(&a);
+        let at = |t| {
+            focus::at(
+                &positions,
+                Position(t),
+                Window {
+                    left: 0.,
+                    right: 25.,
+                },
+            )
+        };
+        assert_eq!(
+            at(0.),
+            Window {
+                left: 1.,
+                right: 5.
+            }
+        );
+        assert_eq!(
+            at(10.),
+            Window {
+                left: 16.,
+                right: 20.
+            }
+        );
+        assert_eq!(at(28.), at(10.));
+        assert_eq!(at(9.99), at(0.));
     }
 
     #[test]

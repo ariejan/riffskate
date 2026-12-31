@@ -22,11 +22,17 @@ The camera samples fret ranges every 600 ms of chart time and blends four
 adjacent ranges with a cubic B-spline. Each sample covers the full lookahead
 plus two sample intervals on either side and 350 ms of extra history. This
 keeps all visible notes, chord members and slide targets inside the blended
-range. Open strings span the projected neck and do not pull the camera
-toward the nut. Slides from open still include the nut in their range.
-Each range includes at least eight columns. During longer rests the
-nearest event supplies the framing. All camera movement follows absolute song
-time, including after a seek or a switch from tablature.
+range. Open strings do not pull the camera toward the nut. Slides from open
+still include the nut in their range. Each range includes at least eight columns.
+During longer rests the nearest event supplies the framing. All camera
+movement follows absolute song time, including after a seek or a switch
+from tablature.
+
+The camera includes authored hand positions. Inside its wider window, the
+highway highlights the anchor in effect at each chart time. Open bars span
+that position and chord frames also include any fretted notes outside it.
+Without anchors, fretted attacks define a four-fret span that shifts when
+a note falls outside it. The first position also covers the lead-in.
 
 Sustains are clipped to the visible time window. Slides interpolate fret
 position at each clipped endpoint, so a seek into a slide shows the remaining

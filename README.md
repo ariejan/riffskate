@@ -141,8 +141,13 @@ arrangement and current score.
 ### 3D Highway
 
 Read fret numbers below the neck. Match each block’s colour and height to
-the labelled strings. **A bar across the neck means play the string open.**
-An × marks a muted note.
+the labelled strings. **A bar across the highlighted frets means play the
+string open.** An × marks a muted note.
+
+The bright strip shows where to place your fretting hand, usually across four
+frets. Follow its edges up the highway to see upcoming shifts. The other
+frets stay visible but dimmed. Charts can specify a wider or narrower reach.
+Without hand positions, Riffskate estimates a four-fret span from the notes.
 
 Play when the block or bar lights up on its string. The vertical guides touch
 the white baseline at that instant. Hold through the coloured trail and follow
