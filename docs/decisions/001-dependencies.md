@@ -12,7 +12,7 @@ tested resolution.
 | wgpu | 31.0.1 | MIT or Apache-2.0, use eframe's compatible 30.x to avoid two GPU stacks |
 | CPAL | 0.18.2 | Apache-2.0, default device and playback timestamps |
 | Symphonia | 0.6.1 | MPL-2.0, pure Rust Vorbis and PCM with no system decoder |
-| Rubato | 5.1.1 | MIT or Apache-2.0, offline sinc resampling with audioadapter-buffers 5.2 (same license options) |
+| Rubato | 5.1.1 | MIT or Apache-2.0, offline FFT resampling with audioadapter-buffers 5.2 (same license options) |
 | Serde | 1.0.230 | MIT or Apache-2.0, derive local wire types |
 | yaml_serde | 0.10.7 | MIT or Apache-2.0, active YAML implementation with Serde integration |
 | zip | 9.10.0 | MIT, enable deflate only |

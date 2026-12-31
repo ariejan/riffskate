@@ -15,3 +15,19 @@ debug = 0
 
 [profile.release]
 opt-level = 2
+
+# Keep song preparation responsive in cargo run, including generic DSP code.
+[profile.dev.package.audio]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 2
+
+[profile.dev.package.symphonia-core]
+opt-level = 2
+
+[profile.dev.package.rubato]
+opt-level = 2
+
+[profile.dev.package.rustfft]
+opt-level = 2

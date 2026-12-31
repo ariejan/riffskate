@@ -34,7 +34,9 @@ to be reset on a seek, view change or arrangement change.
 ## Device clock
 
 A worker decodes enabled mono/stereo stems sequentially with Symphonia and
-resamples with Rubato's delay-compensated whole-input sinc processing. Stems
+uses Rubato’s delay-compensated FFT resampler only when the source and device
+rates differ. Development builds optimize the decoder and resampler so that
+`cargo run` can prepare full songs quickly. Stems
 start together, sum at unity and end at the longest decoded length. Output gain
 precedes hard clipping. Each input and the resulting mix are capped at 32 million
 frames (about 11 minutes at 48 kHz). Memory may reach several hundred MiB during

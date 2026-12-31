@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use audioadapter_buffers::direct::InterleavedSlice;
-use rubato::{Async, FixedAsync, Resampler, SincInterpolationParameters, WindowFunction};
+use rubato::{Fft, FixedSync, Resampler};
 use std::io::Cursor;
 use symphonia::core::{formats::TrackType, io::MediaSourceStream};
 
@@ -50,8 +50,10 @@ fn decode(bytes: Vec<u8>) -> Result<(Vec<f32>, u32)> {
         );
         scratch.resize(samples, 0f32);
         buf.copy_to_slice_interleaved(&mut scratch);
-        for frame in scratch.chunks_exact(channels) {
-            frames.extend_from_slice(&[frame[0], frame[channels - 1]])
+        if channels == 2 {
+            frames.extend_from_slice(&scratch);
+        } else {
+            frames.extend(scratch.iter().flat_map(|&sample| [sample, sample]));
         }
     }
     ensure!(!frames.is_empty(), "empty audio track");
@@ -61,14 +63,14 @@ fn convert(input: Vec<f32>, from: u32, to: u32) -> Result<Vec<f32>> {
     if from == to {
         return Ok(input);
     }
-    let ratio = to as f64 / from as f64;
     let len = input.len() / 2;
+    // Floating point rounding can add a frame even for an exact second.
+    let target = (len as u64 * u64::from(to)).div_ceil(u64::from(from));
     ensure!(
-        (len as f64 * ratio) <= MAX_FRAMES as f64,
+        target <= MAX_FRAMES as u64,
         "converted audio exceeds 32M frames"
     );
-    let params = SincInterpolationParameters::new(128, WindowFunction::Blackman2);
-    let mut src = Async::<f32>::new_sinc(ratio, 1., &params, 1024, 2, FixedAsync::Input)?;
+    let mut src = Fft::<f32>::new(from as usize, to as usize, 1024, 2, FixedSync::Both)?;
     let capacity = src.process_all_needed_output_len(len);
     let mut out = vec![0.; capacity * 2];
     let (_, written) = src.process_all_into_buffer(
@@ -77,7 +79,11 @@ fn convert(input: Vec<f32>, from: u32, to: u32) -> Result<Vec<f32>> {
         len,
         None,
     )?;
-    out.truncate(written * 2);
+    ensure!(
+        written >= target as usize,
+        "incomplete sample rate conversion"
+    );
+    out.truncate(target as usize * 2);
     Ok(out)
 }
 pub(super) fn mix(stems: impl Iterator<Item = Result<Vec<u8>>>, rate: u32) -> Result<Vec<f32>> {
@@ -158,4 +164,34 @@ fn resampling_keeps_impulse_aligned() {
         .unwrap()
         .0;
     assert!(peak.abs_diff(24_000) <= 1, "impulse at frame {peak}");
+}
+
+#[cfg(test)]
+#[test]
+fn stereo_conversion_preserves_duration_and_channel_timing() {
+    for (from, to) in [(44100, 48000), (48000, 44100)] {
+        let mut input = vec![0.; from * 2];
+        input[from / 2] = 1.;
+        input[from + 1] = -1.;
+        let output = convert(input, from as u32, to as u32).unwrap();
+        assert_eq!(output.len(), to * 2);
+        for (channel, expected) in [(0, to / 4), (1, to / 2)] {
+            let (peak, frame) = output
+                .chunks_exact(2)
+                .enumerate()
+                .max_by(|(_, a), (_, b)| a[channel].abs().total_cmp(&b[channel].abs()))
+                .unwrap();
+            assert!(peak.abs_diff(expected) <= 1);
+            assert!(frame[channel].abs() > 0.5);
+            assert_eq!(frame[1 - channel], 0.);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn conversion_keeps_short_clips() {
+    let output = convert(vec![0.5, 0.], 44100, 48000).unwrap();
+    assert_eq!(output.len(), 4);
+    assert!(output[0] > 0.25);
 }
