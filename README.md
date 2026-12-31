@@ -147,9 +147,9 @@ is available, select one in System Settings → Sound and reopen the song.
 Click or drag the progress line to seek. Switching views keeps your position,
 arrangement and current score.
 
-Enable **Settings → Inverse strings** to put the lowest string (low E in
-standard tuning) at the top of both 3D Highway and 2D Tab. The default puts
-it at the bottom. Riffskate remembers your choice between sessions.
+By default, 3D Highway and 2D Tab show the lowest string (low E in standard
+tuning) at the top. Turn off **Settings → Inverse strings** to move it to
+the bottom. Riffskate remembers your choice between sessions.
 
 ### 3D Highway
 

@@ -88,7 +88,7 @@ impl Default for Preferences {
             role: None,
             input: Default::default(),
             view_mode: ViewMode::default(),
-            inverse_strings: false,
+            inverse_strings: true,
             favourites: BTreeSet::new(),
             arrangements: BTreeMap::new(),
         }
@@ -222,7 +222,7 @@ mod tests {
         let preferences = load_from(&directory.path().join("missing.json")).unwrap();
         assert_eq!(preferences.root, Preferences::default_root());
         assert_eq!(preferences.view_mode, ViewMode::Highway3d);
-        assert!(!preferences.inverse_strings);
+        assert!(preferences.inverse_strings);
     }
 
     #[test]
@@ -235,7 +235,7 @@ mod tests {
             role: Some(Role::Bass),
             ..Preferences::default()
         };
-        preferences.inverse_strings = true;
+        preferences.inverse_strings = false;
         preferences.input.enabled = true;
         preferences.view_mode = ViewMode::Tab2d;
         preferences.toggle(&song);
@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(loaded.root, preferences.root);
         assert_eq!(loaded.role, Some(Role::Bass));
         assert!(loaded.input.enabled);
-        assert!(loaded.inverse_strings);
+        assert!(!loaded.inverse_strings);
         assert_eq!(loaded.view_mode, ViewMode::Tab2d);
         assert!(loaded.favourite(&song));
         assert_eq!(loaded.arrangement(&song), Some("lead-1"));
@@ -260,7 +260,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(preferences.view_mode, ViewMode::Highway3d);
-        assert!(!preferences.inverse_strings);
+        assert!(preferences.inverse_strings);
         assert_eq!(preferences.role, Some(Role::Bass));
         assert_eq!(preferences.root, PathBuf::from("/songs"));
         assert_eq!(ViewMode::Highway3d.toggled(), ViewMode::Tab2d);
