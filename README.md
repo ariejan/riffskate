@@ -127,6 +127,10 @@ the decoded duration. Use --inspect to find stem IDs. Pass --stem full by
 itself to hear a retained mixdown. Positive --offset-ms moves the chart ahead
 of the audio. The offset is session-only.
 
+On macOS, you can switch the default output from speakers to AirPods during
+playback. Audio may briefly pause while macOS switches devices. If no output
+is available, select one in System Settings → Sound and reopen the song.
+
 | Key | Action |
 | --- | --- |
 | Space | Play or pause |

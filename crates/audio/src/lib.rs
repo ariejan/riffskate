@@ -3,7 +3,7 @@ mod decode;
 mod input;
 use anyhow::{Context, Result, bail, ensure};
 use cpal::{
-    FromSample, SampleFormat, SizedSample,
+    ErrorKind, FromSample, SampleFormat, SizedSample,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 pub use input::{Input, input_devices};
@@ -33,6 +33,15 @@ struct Shared {
     due: AtomicU64,
 }
 impl Shared {
+    fn on_output_error(&self, kind: ErrorKind) {
+        // DeviceChanged means CPAL already rerouted the running stream.
+        if !matches!(
+            kind,
+            ErrorKind::DeviceChanged | ErrorKind::Xrun | ErrorKind::RealtimeDenied
+        ) {
+            self.failed.store(true, SeqCst);
+        }
+    }
     fn publish(&self, cmd: u64, start: u64, end: u64, due: u64) {
         self.sequence.fetch_add(1, SeqCst);
         self.ack.store(cmd, SeqCst);
@@ -158,14 +167,7 @@ impl Player {
         let epoch = Instant::now();
         let channels = config.channels() as usize;
         let errors = shared.clone();
-        let on_error = move |e: cpal::Error| {
-            if !matches!(
-                e.kind(),
-                cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied
-            ) {
-                errors.failed.store(true, SeqCst)
-            }
-        };
+        let on_error = move |e: cpal::Error| errors.on_output_error(e.kind());
         macro_rules! build {
             ($ty:ty) => {
                 device.build_output_stream(
@@ -246,6 +248,21 @@ fn excerpt(samples: Vec<f32>, rate: u32, seconds: Option<u32>) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_output_switch_keeps_playback_alive() {
+        let shared = Shared::default();
+        shared.set(10, true);
+        let command = shared.command.load(SeqCst);
+        shared.publish(command, 10, 20, 100);
+        shared.on_output_error(ErrorKind::DeviceChanged);
+        assert!(!shared.failed.load(SeqCst));
+        assert_eq!(shared.frame(105, 50), 15);
+
+        // A later notification cannot revive a genuinely failed stream.
+        shared.on_output_error(ErrorKind::DeviceNotAvailable);
+        shared.on_output_error(ErrorKind::DeviceChanged);
+        assert!(shared.failed.load(SeqCst));
+    }
     #[test]
     fn transport() {
         let s = Arc::new(Shared::default());
