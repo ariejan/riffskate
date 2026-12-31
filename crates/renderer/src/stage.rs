@@ -446,7 +446,6 @@ impl<'a> Stage<'a> {
                 x + (f32::from(target) - f32::from(note.fret)) * fraction
             };
             let size = |depth| (height * Self::scale(depth)).max(9.);
-            let trail = self.project(col(z), h, z);
             let attack = if open { middle } else { col(z) };
             let center = self.project(attack, h, z);
             let base = self.project(attack, 0., z);
@@ -486,19 +485,24 @@ impl<'a> Stage<'a> {
             }
             if end > z {
                 let far = end.min(1.);
-                let tip = self.project(col(far), h, far);
-                let width = vec2(size(z) * 0.39, 0.);
-                let taper = vec2(size(far) * 0.39, 0.);
+                let edges = |depth| {
+                    // Plain open sustains span the bar. Slides still trace the moving fret.
+                    if open && target == 0 {
+                        return [hand.left, hand.right].map(|x| self.project(x, h, depth));
+                    }
+                    let point = self.project(col(depth), h, depth);
+                    let half = vec2(size(depth) * 0.39, 0.);
+                    [point - half, point + half]
+                };
+                let [left, right] = edges(z);
+                let [far_left, far_right] = edges(far);
                 p.add(Shape::convex_polygon(
-                    vec![trail - width, tip - taper, tip + taper, trail + width],
+                    vec![left, far_left, far_right, right],
                     color.gamma_multiply(0.42),
                     Stroke::NONE,
                 ));
-                for sign in [-1., 1.] {
-                    p.line_segment(
-                        [trail + width * sign, tip + taper * sign],
-                        Stroke::new(1.3, color),
-                    );
+                for edge in [[left, far_left], [right, far_right]] {
+                    p.line_segment(edge, Stroke::new(1.3, color));
                 }
             }
             let rect = gem::paint(p, center, size(z), color, note, active, open_width);
@@ -535,7 +539,7 @@ mod tests {
     use song::{Instrument, StringIndex, Tuning};
 
     #[test]
-    fn projected_open_bars_and_numbered_blocks_preserve_technique_marks() {
+    fn open_tails_match_bars_in_perspective_and_preserve_technique_marks() {
         let ctx = egui::Context::default();
         let view = View {
             now: Position(0.),
@@ -547,7 +551,7 @@ mod tests {
             at: Position(time),
             string: StringIndex(1),
             fret,
-            sustain: Default::default(),
+            sustain: std::time::Duration::from_secs(1),
             techniques,
         };
         let a = Arrangement {
@@ -561,7 +565,7 @@ mod tests {
             },
             notes: vec![
                 note(0., 0, vec![Technique::PalmMute]),
-                note(4., 0, vec![]),
+                note(3.5, 0, vec![]),
                 note(1., 12, vec![]),
                 note(2., 0, vec![Technique::Mute]),
             ],
@@ -585,9 +589,11 @@ mod tests {
         output.textures_delta.clear();
         let mut labels = vec![];
         let mut bars = vec![];
+        let mut tails = vec![];
         for clipped in &output.shapes {
             match &clipped.shape {
                 Shape::Text(t) => labels.push(t.galley.text()),
+                Shape::Path(path) if path.points.len() == 4 => tails.push(&path.points),
                 Shape::Path(path) if path.fill == COLORS[1] && path.points.len() == 6 => {
                     bars.push(Rect::from_points(&path.points));
                 }
@@ -596,7 +602,19 @@ mod tests {
         }
         assert_eq!(labels, ["×", "12", "m"]);
         assert_eq!(bars.len(), 2);
-        for (bar, (z, first, width)) in bars.iter().zip([(1., 10., 5.), (0., 3., 4.)]) {
+        assert_eq!(tails.len(), 4);
+        // Farthest first, with muted and fretted notes between the two open bars.
+        for (bar, (tail, z, far, first, width)) in bars
+            .iter()
+            .zip([(tails[0], 0.875, 1., 10., 5.), (tails[3], 0., 0.25, 3., 4.)])
+        {
+            assert!(tail[0].distance(bar.left_center()) < 0.01);
+            assert!(tail[3].distance(bar.right_center()) < 0.01);
+            assert_eq!(tail[1], stage.project(first, stage.elevation(1), far));
+            assert_eq!(
+                tail[2],
+                stage.project(first + width, stage.elevation(1), far)
+            );
             let left = stage.project(first, stage.elevation(1), z);
             assert!((bar.left() - left.x).abs() < 0.01);
             assert!((bar.center().y - left.y).abs() < 0.01);

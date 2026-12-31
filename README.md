@@ -145,7 +145,8 @@ arrangement and current score.
 Read fret numbers below the neck. Larger blocks also show the starting fret
 until a slide begins. Match each block’s colour and height to
 the labelled strings. **A bar across the highlighted frets means play the
-string open.** An × marks a muted note.
+string open.** Its sustain spans the same frets as the bar. Slides use a
+narrow trail to show the fret movement. An × marks a muted note.
 
 The bright strip shows where to place your fretting hand, usually across four
 frets. Follow its edges up the highway to see upcoming shifts. The other
