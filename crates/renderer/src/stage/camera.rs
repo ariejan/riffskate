@@ -130,6 +130,7 @@ mod tests {
                 note(28., 12, 1, vec![Technique::UnpitchedSlide(3)]),
             ],
             chords: vec![],
+            anchors: vec![],
             handshapes: vec![],
         }
     }

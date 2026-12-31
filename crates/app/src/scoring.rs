@@ -237,6 +237,7 @@ mod tests {
                 name: None,
                 notes: vec![note(4.0, 0, 0), note(4.0, 1, 0)],
             }],
+            anchors: vec![],
             handshapes: vec![],
         }
     }

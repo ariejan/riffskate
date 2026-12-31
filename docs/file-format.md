@@ -9,6 +9,8 @@ unless the manifest names a v1 song timeline. Notes use zero-based low-to-high
 strings and seconds. Chord children inherit the chord time.
 Chord names come from the referenced template's `displayName`, falling back
 to `name`. Named handshape spans use the same template lookup.
+Hand-position anchors are sorted by time. Their first fret is at least one,
+and a missing or nonpositive width defaults to four frets.
 
 Manifest tuning, cents and capo win over chart fields. Instrument type wins over
 bass name/id and short tuning heuristics. FeedForge exports that use `lead` or

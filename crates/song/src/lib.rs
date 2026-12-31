@@ -42,8 +42,16 @@ pub struct Arrangement {
     pub tuning: Tuning,
     pub notes: Vec<Note>,
     pub chords: Vec<Chord>,
+    pub anchors: Vec<Anchor>,
     pub handshapes: Vec<HandShape>,
 }
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Anchor {
+    pub at: Position,
+    pub fret: u8,
+    pub width: u8,
+}
+
 impl Arrangement {
     pub fn count(&self) -> usize {
         self.notes.len() + self.chords.iter().map(|c| c.notes.len()).sum::<usize>()

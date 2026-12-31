@@ -474,6 +474,7 @@ mod tests {
                 note(2., 0, vec![Technique::Mute]),
             ],
             chords: vec![],
+            anchors: vec![],
             handshapes: vec![],
         };
         let stage = Stage::new(&view, r, &a, 6);

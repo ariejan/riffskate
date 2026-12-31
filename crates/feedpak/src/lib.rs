@@ -249,6 +249,12 @@ fn arrangement(e: Entry, c: &mut Chart, legacy: bool) -> Result<Arrangement> {
             notes,
         });
     }
+    let mut anchors: Vec<_> = c
+        .anchors
+        .drain(..)
+        .filter_map(HandPosition::anchor)
+        .collect();
+    anchors.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
     let mut handshapes: Vec<_> = c
         .handshapes
         .drain(..)
@@ -272,6 +278,7 @@ fn arrangement(e: Entry, c: &mut Chart, legacy: bool) -> Result<Arrangement> {
         },
         notes,
         chords,
+        anchors,
         handshapes,
     })
 }

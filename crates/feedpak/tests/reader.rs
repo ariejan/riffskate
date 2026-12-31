@@ -23,6 +23,14 @@ fn examples() {
     assert_eq!(chord.notes.len(), 3);
     assert_eq!(chord.notes[0].at, chord.at);
     assert_eq!(chord.name.as_deref(), Some("Em"));
+    assert_eq!(
+        extended.arrangements[0].anchors,
+        [Anchor {
+            at: Position(0.),
+            fret: 1,
+            width: 4
+        }]
+    );
     let shape = &extended.arrangements[0].handshapes[0];
     assert_eq!(shape.name, "Em");
     assert_eq!((shape.start, shape.end), (Position(2.5), Position(3.5)));

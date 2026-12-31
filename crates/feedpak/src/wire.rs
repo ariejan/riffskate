@@ -48,11 +48,35 @@ pub struct Chart {
     pub notes: Vec<Hit>,
     pub chords: Vec<Group>,
     pub templates: Vec<Template>,
+    pub anchors: Vec<HandPosition>,
     pub handshapes: Vec<ShapeSpan>,
     pub beats: Vec<Pulse>,
     pub sections: Vec<Part>,
     pub version: Option<u32>,
 }
+#[derive(Deserialize)]
+pub struct HandPosition {
+    time: f64,
+    fret: i32,
+    width: Option<i32>,
+}
+
+impl HandPosition {
+    pub fn anchor(self) -> Option<Anchor> {
+        let fret = u8::try_from(self.fret).ok()?.max(1);
+        let width = self
+            .width
+            .and_then(|w| u8::try_from(w).ok())
+            .filter(|w| *w > 0)
+            .unwrap_or(4);
+        Some(Anchor {
+            at: Position(self.time),
+            fret,
+            width,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Pulse {
     time: f64,

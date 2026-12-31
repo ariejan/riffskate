@@ -374,6 +374,7 @@ mod tests {
                 name: None,
                 notes: vec![second, other_string],
             }],
+            anchors: vec![],
             handshapes: vec![],
         };
         let song = Song {
