@@ -25,7 +25,11 @@ pub(super) fn paint(
     let ghost = note.techniques.contains(&Technique::Ghost);
     let muted = muted(note);
     if let Some(width) = open_width {
-        let body = open_bar(p, center, width, height, color, active, ghost);
+        let body = open_bar(p, center, width, height, color, active, ghost || muted);
+        if muted {
+            p.circle_filled(center, height * 0.4, BG);
+            mute_mark(p, center, height, Color32::WHITE);
+        }
         markings(p, body, height, note);
         return body;
     }
@@ -73,13 +77,7 @@ pub(super) fn paint(
     p.rect_stroke(body, radius, rim_stroke, StrokeKind::Inside);
 
     if muted {
-        p.text(
-            center + vec2(0.0, height * 0.09),
-            Align2::CENTER_CENTER,
-            "×",
-            FontId::monospace((height * 0.70).clamp(7.0, 20.0)),
-            mix(color, Color32::WHITE, 0.53),
-        );
+        mute_mark(p, center, height, mix(color, Color32::WHITE, 0.53));
     } else if height >= 11. && note.fret > 0 && !(active && super::destination(note) != note.fret) {
         // A travelling slide no longer sits on its original fret.
         p.text(
@@ -101,7 +99,7 @@ fn open_bar(
     height: f32,
     color: Color32,
     active: bool,
-    ghost: bool,
+    dimmed: bool,
 ) -> Rect {
     let thickness = height * if active { 0.52 } else { 0.36 };
     let body = Rect::from_center_size(center, vec2(width, thickness));
@@ -115,7 +113,7 @@ fn open_bar(
             color.gamma_multiply(0.28),
         );
     }
-    let fill = if ghost { mix(BG, color, 0.54) } else { color };
+    let fill = if dimmed { mix(BG, color, 0.54) } else { color };
     p.add(Shape::convex_polygon(
         vec![
             pos2(l, center.y),
@@ -137,6 +135,16 @@ fn open_bar(
         ),
     );
     body
+}
+
+fn mute_mark(p: &Painter, center: Pos2, height: f32, color: Color32) {
+    p.text(
+        center + vec2(0., height * 0.09),
+        Align2::CENTER_CENTER,
+        "×",
+        FontId::monospace((height * 0.70).clamp(7., 20.)),
+        color,
+    );
 }
 
 fn markings(p: &Painter, body: Rect, height: f32, note: &Note) {

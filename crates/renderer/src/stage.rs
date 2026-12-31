@@ -62,7 +62,7 @@ fn notes(a: &Arrangement) -> impl Iterator<Item = &Note> {
 }
 
 fn open_string(note: &Note) -> bool {
-    note.fret == 0 && !gem::muted(note)
+    note.fret == 0
 }
 
 fn destination(note: &Note) -> u8 {
@@ -532,9 +532,11 @@ impl<'a> Stage<'a> {
             )
             .show(|ui| {
                 if open_string(note) {
-                    ui.label("Open string");
-                } else if note.fret == 0 {
-                    ui.label("Muted string");
+                    ui.label(if gem::muted(note) {
+                        "Muted string"
+                    } else {
+                        "Open string"
+                    });
                 } else {
                     ui.label(format!("Fret {}", note.fret));
                 }
@@ -580,7 +582,9 @@ mod tests {
                 note(0., 0, vec![Technique::PalmMute]),
                 note(3.5, 0, vec![]),
                 note(1., 12, vec![]),
-                note(2., 0, vec![Technique::Mute]),
+                note(2., 0, vec![Technique::Ghost, Technique::Mute]),
+                note(3., 0, vec![Technique::Ghost]),
+                note(2.5, 0, vec![Technique::HandMute]),
             ],
             chords: vec![],
             anchors: vec![
@@ -607,20 +611,23 @@ mod tests {
             match &clipped.shape {
                 Shape::Text(t) => labels.push(t.galley.text()),
                 Shape::Path(path) if path.points.len() == 4 => tails.push(&path.points),
-                Shape::Path(path) if path.fill == COLORS[1] && path.points.len() == 6 => {
+                Shape::Path(path) if path.points.len() == 6 => {
                     bars.push(Rect::from_points(&path.points));
                 }
                 _ => {}
             }
         }
-        assert_eq!(labels, ["×", "12", "m"]);
-        assert_eq!(bars.len(), 2);
-        assert_eq!(tails.len(), 4);
-        // Farthest first, with muted and fretted notes between the two open bars.
-        for (bar, (tail, z, far, first, width)) in bars
-            .iter()
-            .zip([(tails[0], 0.875, 1., 10., 5.), (tails[3], 0., 0.25, 3., 4.)])
-        {
+        assert_eq!(labels, ["×", "×", "12", "m"]);
+        assert_eq!(bars.len(), 5);
+        assert_eq!(tails.len(), 6);
+        // Farthest first. Only the fretted note (tail 4) has no bar.
+        for (bar, (tail, z, far, first, width)) in bars.iter().zip([
+            (tails[0], 0.875, 1., 10., 5.),
+            (tails[1], 0.75, 1., 10., 5.),
+            (tails[2], 0.625, 0.875, 10., 5.),
+            (tails[3], 0.5, 0.75, 10., 5.),
+            (tails[5], 0., 0.25, 3., 4.),
+        ]) {
             assert!(tail[0].distance(bar.left_center()) < 0.01);
             assert!(tail[3].distance(bar.right_center()) < 0.01);
             assert_eq!(tail[1], stage.project(first, stage.elevation(1), far));
