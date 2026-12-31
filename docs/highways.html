@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Riffskate · Highway studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      background: #0e1013;
+      color: #faf8f3;
+      font: 15px system-ui;
+      max-width: 2000px;
+      padding: 2vw 3vw;
+    }
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: clamp(21px, 2vw, 36px);
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    span {
+      color: #85eeca;
+      font:
+        600 14px Menlo,
+        monospace;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.6vw;
+      margin-top: 1.7vw;
+    }
+    button {
+      color: inherit;
+      background: none;
+      border: 0;
+      text-align: left;
+      font: inherit;
+      cursor: zoom-in;
+      padding: 0;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      border-radius: 10px;
+      outline: 1px solid #ffffff20;
+    }
+    button:hover canvas,
+    button:focus-visible canvas {
+      outline: 2px solid #85eeca;
+    }
+    footer {
+      justify-content: start;
+      padding: 12px 0 4px;
+    }
+    b {
+      font-size: 18px;
+      letter-spacing: -0.025em;
+    }
+    small,
+    p {
+      color: #a7aeb7;
+      font-size: 14px;
+      margin: 0;
+    }
+    main.single {
+      display: block;
+      max-width: min(100%, 150vh);
+      margin-inline: auto;
+    }
+    .single button {
+      cursor: zoom-out;
+      width: 100%;
+    }
+    @media (max-width: 850px) {
+      main {
+        grid-template-columns: 1fr;
+        gap: 25px;
+        margin-top: 20px;
+      }
+      body {
+        padding: 5vw;
+      }
+      small {
+        width: 100%;
+      }
+    }
+  </style>
+  <header>
+    <h1>Riffskate &nbsp; / &nbsp; Highway studies</h1>
+    <p>
+      Click to enlarge &nbsp; · &nbsp; 1–4 to switch &nbsp; · &nbsp; Esc for all
+    </p>
+  </header>
+  <main></main>
+  <script>
+    const studies = [
+      ["Polar glass", "Floating lanes, light trails and a glass neck"],
+      ["Backline", "Rosewood, nickel frets and stage lighting"],
+      ["Afterglow", "Sunset grid, neon rails and cut crystal notes"],
+      ["Summit", "Ink landscapes, matte tiles and enamel markers"],
+    ];
+    const main = document.querySelector("main");
+    let selected = -1;
+    function show(i) {
+      selected = i;
+      main.classList.toggle("single", i >= 0);
+      Array.from(main.children).forEach(
+        (el, j) => (el.hidden = i >= 0 && i !== j),
+      );
+      window.scrollTo(0, 0);
+    }
+    studies.forEach(([title, detail], i) => {
+      const btn = document.createElement("button");
+      btn.innerHTML =
+        '<canvas width="1920" height="1080"></canvas><footer><span>0' +
+        (i + 1) +
+        "</span><b>" +
+        title +
+        "</b><small>" +
+        detail +
+        "</small></footer>";
+      btn.onclick = () => show(selected === i ? -1 : i);
+      main.append(btn);
+      render(btn.firstChild.getContext("2d"), i);
+    });
+    onkeydown = (e) => {
+      if (/^[1-4]$/.test(e.key)) show(+e.key - 1);
+      if (e.key === "Escape") show(-1);
+    };
+    function render(c, style) {
+      const glass = style === 0,
+        wood = style === 1,
+        retro = style === 2,
+        ink = style === 3;
+      const pick = (...options) => options[style];
+      const accent = pick("#74ffeb", "#ffc47c", "#ff69cb", "#335951");
+      const colors = ink
+        ? ["#cb4535", "#c56810", "#e9b62a", "#148263", "#216fb6", "#8354b8"]
+        : ["#ff8375", "#ffbf63", "#efe36d", "#72deab", "#6bc3ff", "#bda1ff"];
+      c.scale(1.5, 1.5);
+      let seed = 381;
+      function rand() {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      }
+      function grad(y, h, ...colors) {
+        const g = c.createLinearGradient(0, y, 0, y + h);
+        colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+        return g;
+      }
+      function rect(x, y, w, h, color, r = 0) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.roundRect(x, y, w, h, r);
+        c.fill();
+      }
+      function path(points, color, width = 0) {
+        c.beginPath();
+        points.forEach(([x, y]) => c.lineTo(x, y));
+        if (width) {
+          c.strokeStyle = color;
+          c.lineWidth = width;
+          c.stroke();
+        } else {
+          c.fillStyle = color;
+          c.fill();
+        }
+      }
+      function glow(x, y, r, color) {
+        let g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, color);
+        g.addColorStop(1, color.slice(0, 7) + "00");
+        rect(x - r, y - r, 2 * r, 2 * r, g);
+      }
+      function dot(x, y, r, color) {
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(x, y, r, 0, Math.PI * 2);
+        c.fill();
+      }
+      function label(x, y, t, size, color) {
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.font = "bold " + size + "px Menlo,monospace";
+        c.fillStyle = color;
+        c.fillText(t, x, y);
+      }
+      // Surroundings
+      rect(
+        0,
+        0,
+        1280,
+        720,
+        pick(
+          grad(0, 640, "#050e20", "#113953", "#081122", "#030712"),
+          grad(0, 640, "#170f11", "#392122", "#120f10"),
+          grad(0, 535, "#130d30", "#ad3567", "#311748", "#100e22"),
+          grad(0, 600, "#e1e7de", "#faf0d9", "#93aaa4"),
+        ),
+      );
+      if (glass || retro) {
+        for (let i = 0; i < 450; i++)
+          dot(rand() * 1280, rand() * 300, rand() * 1.25, "#ffffff80");
+        if (glass) {
+          for (let i = 0; i < 1280; i++) {
+            let y = 110 + 55 * Math.sin(i / 199) + 31 * Math.cos(i / 73);
+            rect(
+              i,
+              y - 160,
+              1,
+              190,
+              grad(
+                y - 160,
+                190,
+                "#30ffd300",
+                "#58eedb" + (rand() > 0.5 ? "23" : "2a"),
+                "#50dec100",
+              ),
+            );
+          }
+          glow(640, 181, 300, "#49fff380");
+        } else {
+          glow(640, 132, 260, "#ff732ab0");
+          c.save();
+          c.beginPath();
+          c.arc(640, 130, 103, 0, 7);
+          c.clip();
+          for (let i = 0; i < 18; i++)
+            rect(
+              530,
+              27 + i * 13,
+              220,
+              Math.min(14, 18 - i),
+              grad(27, 193, "#fff291", "#ff9761", "#ff3f91"),
+            );
+          c.restore();
+          for (let i = 1; i < 15; i++) {
+            let y = 245 + 2.2 * i * i;
+            rect(0, y, 1280, 1.4, "#ed59fc59");
+          }
+          for (let x = -2800; x < 4200; x += 210)
+            path(
+              [
+                [640, 245],
+                [x, 720],
+              ],
+              "#c943fd57",
+              1.3,
+            );
+        }
+      }
+      if (!wood) {
+        if (ink) dot(877, 107, 65, "#d96746");
+        for (let j = 0; j < 4; j++) {
+          let ridge = [[0, 720]];
+          for (let x = 0; x <= 1280; x += 4) {
+            const y =
+              158 +
+              55 * j +
+              Math.sin(x / 47 + j) * 17 +
+              31 * Math.cos(x / 112 + j) +
+              Math.sin(x / 12) * 4 +
+              rand() * 8 -
+              Math.abs(x - 640) * 0.1;
+            ridge.push([x, y]);
+          }
+          path(
+            [...ridge, [1280, 720]],
+            ink
+              ? ["#b7bdb0", "#899f99", "#587975", "#304f50"][j]
+              : retro
+                ? ["#703062", "#502154", "#361946", "#1a1130"][j]
+                : ["#23425b", "#142f48", "#10253b", "#0a1529"][j],
+          );
+          if (retro) path(ridge.slice(1), "#f875cd60", 1.4);
+        }
+        if (retro) {
+          for (let i = 0; i < 14; i++) {
+            let y = 340 + 3 * i * i;
+            rect(0, y, 1280, 1, "#ff56fa44");
+          }
+          for (let x = -2800; x < 4200; x += 210)
+            path(
+              [
+                [640, 245],
+                [x, 720],
+              ],
+              "#c943fd57",
+              1.3,
+            );
+        }
+      } else {
+        for (let x = 0; x < 1280; x += 5)
+          for (let y = 0; y < 540; y += 5) dot(x, y, 1.5, "#00000060");
+        for (let side of [-1, 1])
+          for (let i = 0; i < 3; i++) {
+            const x = 640 + side * (265 + i * 133),
+              y = 81 + 15 * i;
+            path(
+              [
+                [x - 12, y],
+                [x + 12, y],
+                [x - side * 210 + 155, 475],
+                [x - side * 210 - 155, 475],
+              ],
+              grad(y, 385, "#ffc47125", "#ffc47100"),
+            );
+            glow(x, y, 130, "#ff962d75");
+            glow(x, y, 39, "#ffaa44ce");
+            dot(x, y, 9, "#ffedbd");
+          }
+        for (let i = 0; i < 95; i++)
+          dot(rand() * 1280, rand() * 448, rand() * 4, "#ffcb8448");
+      }
+      // A shared perspective projection. Scale is the reciprocal of camera distance.
+      const floor = (f, s, h = 0) => [
+        640 + (f - 6) * 135 * s,
+        38 + (609 - h) * s,
+      ];
+      function tile(l, r, a, b, color) {
+        path([floor(l, a), floor(r, a), floor(r, b), floor(l, b)], color);
+      }
+      const far = 0.235;
+      tile(
+        1.87,
+        10.13,
+        1,
+        far,
+        pick("#061529", "#25171a", "#160f29", "#324847"),
+      );
+      for (let i = 2; i < 10; i++) {
+        const focused = i >= 4 && i < 9;
+        tile(
+          i + 0.014,
+          i + 0.986,
+          1,
+          far,
+          pick(
+            grad(170, 470, "#23607a", "#0d2a42", "#0a1a31"),
+            grad(170, 470, "#855844", "#533125", "#281a19"),
+            focused ? "#372050" : "#221432",
+            focused ? "#f8f2de" : "#c3d0c8",
+          ),
+        );
+        if (focused && !ink)
+          tile(i, i + 1, 1, far, wood ? "#ffbf7122" : "#70ffdf10");
+        if (wood)
+          for (let j = 0; j < 70; j++) {
+            const x = i + rand();
+            path(
+              [floor(x, 1), floor(x + 0.01, far)],
+              rand() > 0.5 ? "#15070827" : "#ffb66513",
+              rand() * 2,
+            );
+          }
+      }
+      for (let i = 0; i < 18; i++) {
+        const s = 1 / (1 + i * 0.19);
+        if (s < far) break;
+        const strong = i % 4 === 0;
+        path(
+          [floor(2, s), floor(10, s)],
+          ink ? "#33595166" : strong ? "#fff5de96" : "#ffffff34",
+          strong ? 3 * s : 1.3,
+        );
+        if (strong && i)
+          for (let f of [1.73, 10.27])
+            label(
+              ...floor(f, s),
+              12 + i / 4,
+              Math.max(14, 23 * s),
+              ink ? "#fff9e8" : "#ffffffcd",
+            );
+      }
+      for (let edge of [2, 10]) {
+        const dir = edge === 2 ? -1 : 1;
+        c.shadowBlur = ink || wood ? 0 : 20;
+        c.shadowColor = accent;
+        tile(edge, edge + dir * 0.06, 1, far, accent);
+        c.shadowBlur = 0;
+        tile(
+          edge + dir * 0.08,
+          edge + dir * 0.12,
+          1,
+          far,
+          ink ? "#243831" : "#ffffff70",
+        );
+      }
+      // Near neck and string guides
+      rect(0, 647, 1280, 73, ink ? "#223c3c" : "#070910");
+      rect(84, 424, 1112, 229, "#00000066", 10);
+      rect(
+        100,
+        425,
+        1080,
+        222,
+        pick(
+          "#061523e8",
+          grad(425, 222, "#2a1812", "#603225", "#271214"),
+          "#150d26ed",
+          "#faf5e8",
+        ),
+      );
+      if (wood)
+        for (let i = 0; i < 900; i++) {
+          let y = 425 + rand() * 218,
+            x = 100 + rand() * 850;
+          path(
+            [
+              [x, y],
+              [x + 110, y + rand() * 3],
+              [x + 230, y],
+            ],
+            rand() > 0.5 ? "#1203033a" : "#ffc78416",
+            rand() * 1.8,
+          );
+        }
+      for (let i = 2; i <= 10; i++) {
+        const x = floor(i, 1)[0];
+        rect(
+          x - 1,
+          425,
+          wood ? 6 : 2,
+          222,
+          wood ? "#887769" : ink ? "#374d4d70" : "#b8e4ff46",
+        );
+        if (wood) rect(x, 425, 2, 222, "#ffefdc");
+        if (i === 10) break;
+        const center = x + 67.5;
+        if (i % 2)
+          dot(
+            center,
+            536,
+            wood ? 9 : 5,
+            wood ? "#e4d7b8" : ink ? "#365854" : "#b1d5e59c",
+          );
+        label(
+          center,
+          682,
+          i,
+          25,
+          i >= 4 && i < 9 ? (ink ? "#ffffff" : accent) : "#aeb2bb",
+        );
+      }
+      const height = (i) => 18.5 + 37 * i;
+      colors.forEach((color, i) => {
+        const y = 647 - height(i);
+        rect(100, y - 1, 1080, 3.8 - i * 0.36, color + (ink ? "ac" : "83"));
+        for (let x of [62, 1218]) {
+          rect(x - 21, y - 16, 42, 32, ink ? "#fcf8ee" : "#080a12", 7);
+          label(x, y, "EADGBE"[i], 22, color);
+        }
+      });
+      c.shadowColor = accent;
+      c.shadowBlur = 15;
+      rect(92, 645, 1096, 4, "#fffbe6");
+      c.shadowBlur = 0;
+      // Same synthetic attacks in every study, farthest first.
+      for (const [f, i, s, end] of [
+        [5, 1, 0.285, 0.255],
+        [7, 2, 0.355, 0.28],
+        [8, 4, 0.41, 0.35],
+        [5, 3, 0.46, 0.39],
+        [4, 2, 0.53, 0.45],
+        [7, 1, 0.59, 0.48],
+        [6, 3, 0.69, 0.52],
+        [4, 0, 0.78, 0.62],
+        [8, 2, 0.87, 0.68],
+        [5, 1, 1, 0.86],
+        [7, 3, 1, 0.82],
+      ]) {
+        const color = colors[i],
+          h = height(i);
+        const at = (scale, offset = 0) => floor(f + 0.5 + offset, scale, h);
+        const [x, y] = at(s),
+          foot = floor(f + 0.5, s);
+        path(
+          [at(s, -0.14), at(s, 0.14), at(end, 0.14), at(end, -0.14)],
+          color + "77",
+        );
+        for (let side of [-0.14, 0.14])
+          path([at(s, side), at(end, side)], color, 2);
+        path([[x, y], foot], color, 2 * s);
+        rect(x - 29 * s, foot[1] - 3 * s, 58 * s, 6 * s, color, 3);
+        c.save();
+        c.translate(x, y);
+        let k = 0.42 + 0.58 * s;
+        c.scale(k, k);
+        c.shadowColor = ink || wood ? "#00000088" : color;
+        c.shadowBlur = ink || wood ? 6 : 23;
+        c.shadowOffsetY = 4;
+        if (retro) {
+          const facet = [
+            [-44, 0],
+            [-28, -18],
+            [28, -18],
+            [44, 0],
+            [28, 18],
+            [-28, 18],
+          ];
+          path(facet, color);
+          c.shadowBlur = 0;
+          path(
+            [
+              [-44, 0],
+              [-28, -18],
+              [28, -18],
+              [44, 0],
+              [24, -10],
+              [-24, -10],
+            ],
+            "#ffffff94",
+          );
+          path(
+            [
+              [-44, 0],
+              [-28, 18],
+              [28, 18],
+              [44, 0],
+              [24, 10],
+              [-24, 10],
+            ],
+            "#14032483",
+          );
+        } else {
+          const r = ink ? 18 : wood ? 6 : 10;
+          rect(-37, -17, 74, 37, ink ? "#293938" : "#11131e", r);
+          c.shadowBlur = 0;
+          c.shadowOffsetY = 0;
+          rect(-36, -18, 72, 35, color, r);
+          if (!ink) {
+            rect(
+              -36,
+              -18,
+              72,
+              35,
+              grad(-18, 35, "#ffffffaa", "#ffffff00", "#00000039"),
+              r,
+            );
+            rect(-30, -16, 60, 2, "#ffffffa8", 1);
+            if (wood) for (let dx of [-26, 26]) dot(dx, 0, 2.4, "#351c18a0");
+          }
+        }
+        c.shadowBlur = 0;
+        label(0, 0, f, 25, ink && i !== 2 ? "white" : "#101622");
+        c.restore();
+      }
+    }
+  </script>
+</html>

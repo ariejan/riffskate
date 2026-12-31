@@ -17,3 +17,11 @@ Monospaced frets and times keep digits aligned. Keep titles proportional.
 
 Draw navigation arrows and favourite stars as vector shapes so they remain
 visible with the bundled fonts.
+
+## Highway studies
+
+[Compare the four concepts](docs/highways.png) or open
+[the standalone gallery](docs/highways.html) locally. Click a study to enlarge
+it, switch with 1–4 and press Esc to return to the grid. Each study shows the
+same synthetic passage. The mock-ups explore materials and contrast only.
+The practice renderer is unchanged.
