@@ -1,8 +1,8 @@
 # Riffskate
 
 An offline guitar and bass practice player for local Feedpak and Sloppak songs.
-Open a package, choose a part in the top right and press Space. Practice opens in
-**3D Highway** by default. Press **V** to switch to **2D Tab** at any time.
+Opening a song starts playback automatically. Press **Space** to pause or resume.
+Practice opens in **3D Highway** by default. Press **V** to switch to **2D Tab**.
 Riffskate remembers the last view you chose across songs and restarts.
 
 ## Build and play
@@ -68,8 +68,12 @@ is available, Riffskate uses the first playable part. Guitar-pick icons show
 lead (L), alternate lead (L+), rhythm (R), bass (B) and other guitar parts (G).
 The filled pick marks the selected part. Hover over a pick for its name and tuning.
 
-Select a song, choose an arrangement and click **Start practice**. Changes made
-in the practice dropdown also update the selection for next time. The library
+Select a song, choose an arrangement and click **Start practice**.
+While “Preparing audio…” is visible, Riffskate decodes the full selected tracks,
+converts their sample rates if needed and mixes them in memory. Playback starts
+as soon as the song is ready. Press Escape to cancel loading outside fullscreen.
+
+Changing the part during practice saves it for next time. The library
 displays and sorts by the selected arrangement’s tuning. Escape returns to the
 library after leaving fullscreen.
 

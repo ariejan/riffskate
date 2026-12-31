@@ -167,6 +167,23 @@ impl Session {
         })
     }
 }
+// Start only on the UI thread so a cancelled or superseded load stays silent.
+fn poll_and_start<T>(
+    loading: &mut Option<Receiver<Result<T>>>,
+    start: impl FnOnce(&mut T),
+) -> Result<Option<T>> {
+    let Some(rx) = loading else { return Ok(None) };
+    let result = match rx.try_recv() {
+        Err(TryRecvError::Empty) => return Ok(None),
+        Err(TryRecvError::Disconnected) => Err(anyhow::anyhow!("Song loader stopped unexpectedly")),
+        Ok(result) => result,
+    };
+    *loading = None;
+    let mut session = result?;
+    start(&mut session);
+    Ok(Some(session))
+}
+
 struct Desktop {
     session: Option<Session>,
     loading: Option<Receiver<Result<Session>>>,
@@ -202,17 +219,8 @@ impl Desktop {
         });
     }
     fn poll(&mut self) -> Result<()> {
-        if let Some(rx) = &self.loading {
-            let res = match rx.try_recv() {
-                Err(TryRecvError::Empty) => return Ok(()),
-                Err(TryRecvError::Disconnected) => {
-                    self.loading = None;
-                    bail!("Song loader stopped unexpectedly")
-                }
-                Ok(res) => res,
-            };
-            self.loading = None;
-            self.session = Some(res?);
+        if let Some(session) = poll_and_start(&mut self.loading, Session::toggle)? {
+            self.session = Some(session);
         }
         if self.session.as_ref().is_some_and(|s| s.player.failed()) {
             self.session = None;
@@ -271,7 +279,7 @@ impl Desktop {
                 ui.vertical_centered(|ui| {
                     ui.add_space(ui.available_height() * 0.4);
                     ui.spinner();
-                    ui.label("Preparing audio…");
+                    ui.label("Preparing audio… Playback will start automatically.");
                 });
                 return;
             }
@@ -578,6 +586,28 @@ fn seek_delta(events: &[egui::Event]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn practice_starts_once_when_ready() -> Result<()> {
+        let (tx, rx) = mpsc::channel();
+        let mut loading = Some(rx);
+        let toggle = |playing: &mut bool| *playing = !*playing;
+        assert_eq!(poll_and_start(&mut loading, toggle)?, None);
+        tx.send(Ok(false)).unwrap();
+        assert_eq!(poll_and_start(&mut loading, toggle)?, Some(true));
+        assert_eq!(poll_and_start(&mut loading, toggle)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_load_never_starts_playback() {
+        let (tx, rx) = mpsc::channel::<Result<()>>();
+        let mut loading = Some(rx);
+        tx.send(Err(anyhow::anyhow!("decode failed"))).unwrap();
+        let error = poll_and_start(&mut loading, |_| panic!("unexpected playback")).unwrap_err();
+        assert_eq!(error.to_string(), "decode failed");
+        assert!(loading.is_none());
+    }
 
     #[test]
     fn view_controls_select_tab_without_audio_hardware() {
